@@ -1,8 +1,8 @@
 {
-  "url": "https://github.com/jcommaret/kodia/releases/download/1.141.0-2.7.6/Kodia-win32-arm64-1.141.0-2.7.6.zip",
-  "name": "1.141.0-2.7.6",
-  "version": "63fffaecc60dd4629802cb329e1d2d568df4c226",
+  "url": "https://github.com/jcommaret/kodia/releases/download/1.141.0-2.7.7/Kodia-win32-arm64-1.141.0-2.7.7.zip",
+  "name": "1.141.0-2.7.7",
+  "version": "97c9285ab4713a8bada4d8559a84f389868cf435",
   "productVersion": "1.141.0.0",
-  "timestamp": 1795389573693,
-  "sha256hash": "b8af5996ff66d31c050074a07ec3f2955347d00439eaf5dcb1dcd2fabae32c61"
+  "timestamp": 1795905610557,
+  "sha256hash": "c15e9a61a0cf9f8f8c8d8d2eed12638b39b8781dec129cca8f7ec20b1f54299a"
 }

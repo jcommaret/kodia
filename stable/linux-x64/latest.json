@@ -1,8 +1,8 @@
 {
-  "url": "https://github.com/jcommaret/kodia/releases/download/1.141.0-2.7.6/Kodia-linux-x64-1.141.0-2.7.6.tar.gz",
-  "name": "1.141.0-2.7.6",
-  "version": "63fffaecc60dd4629802cb329e1d2d568df4c226",
+  "url": "https://github.com/jcommaret/kodia/releases/download/1.141.0-2.7.7/Kodia-linux-x64-1.141.0-2.7.7.tar.gz",
+  "name": "1.141.0-2.7.7",
+  "version": "97c9285ab4713a8bada4d8559a84f389868cf435",
   "productVersion": "1.141.0.0",
-  "timestamp": 1795389316660,
-  "sha256hash": "08a8cbcb9b01a9e780fe926954305d6b6ebdd3eea5ac021c111797c6f13d1300"
+  "timestamp": 1795905356100,
+  "sha256hash": "79f3fcb2a2dee91394f49e9c5cecd069ba0425f7ab77977828ba0aa207e52c91"
 }

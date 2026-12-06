@@ -318,10 +318,28 @@ class VoidSettingsService extends Disposable implements IVoidSettingsService {
 
 		// another window changed the settings (several editor windows, or one and the Agents Window, may be open)
 		this._register(this._storageService.onDidChangeValue(StorageScope.APPLICATION, VOID_SETTINGS_STORAGE_KEY, this._store)(e => {
-			if (e.external) this.readAndInitializeState()
+			if (!e.external) return
+			const value = this._storageService.get(VOID_SETTINGS_STORAGE_KEY, StorageScope.APPLICATION)
+			if (value !== undefined && this._isEchoOfStoredValue(value)) return
+			this.readAndInitializeState()
 		}))
 	}
 
+	// The main process sends a window what the window stored too, as an external change, and may send it after the window
+	// stored a newer value: reading it back would undo the newer changes (an OpenAI-compatible provider just added...). It
+	// sends it within a moment: an older value of the window that comes later is another window's, which went back to it.
+	private _lastStoredValue: string | undefined
+	private _recentlyStoredValues: { value: string; time: number }[] = []
+	private static readonly _ECHO_DELAY_MS = 3000
+
+	private _isEchoOfStoredValue(value: string): boolean {
+		return value === this._lastStoredValue || this._recentStoredValues().some(v => v.value === value)
+	}
+
+	private _recentStoredValues() {
+		const now = Date.now()
+		return this._recentlyStoredValues = this._recentlyStoredValues.filter(v => now - v.time < VoidSettingsService._ECHO_DELAY_MS)
+	}
 
 
 
@@ -418,6 +436,8 @@ class VoidSettingsService extends Disposable implements IVoidSettingsService {
 	private async _storeState() {
 		const state = this.state
 		const encryptedState = await this._encryptionService.encrypt(JSON.stringify(state))
+		this._lastStoredValue = encryptedState
+		this._recentStoredValues().push({ value: encryptedState, time: Date.now() })
 		this._storageService.store(VOID_SETTINGS_STORAGE_KEY, encryptedState, StorageScope.APPLICATION, StorageTarget.USER);
 	}
 

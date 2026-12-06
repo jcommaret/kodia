@@ -5,6 +5,7 @@
 
 import { defaultModelsOfProvider } from './modelCapabilities.js';
 import { ProviderName, VoidStatefulModelInfo } from './voidSettingsTypes.js';
+import { builtinProviderNameOf } from './providerNames.js';
 
 /** Map legacy / alias API ids to one canonical name per provider (avoids duplicate list entries). */
 export const canonicalModelNameForProvider = (providerName: ProviderName, modelName: string): string => {
@@ -47,7 +48,7 @@ const modelTypePriority: Record<VoidStatefulModelInfo['type'], number> = {
 
 /** Collapse duplicate model names (aliases, default+custom overlap, etc.). */
 export const dedupeProviderModels = (providerName: ProviderName, models: VoidStatefulModelInfo[]): VoidStatefulModelInfo[] => {
-	const defaultNames = new Set<string>(defaultModelsOfProvider[providerName] ?? [])
+	const defaultNames = new Set<string>(defaultModelsOfProvider[builtinProviderNameOf(providerName)] ?? [])
 	const groups = new Map<string, VoidStatefulModelInfo[]>()
 
 	for (const model of models) {

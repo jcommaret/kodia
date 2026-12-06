@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { useAccessor, useIsDark, useSettingsState } from '../util/services.js';
 import { Check, ChevronRight } from 'lucide-react';
-import { displayInfoOfProviderName, ProviderName, nonlocalProviderNames, isFeatureNameDisabled } from '../../../../common/voidSettingsTypes.js';
+import { displayInfoOfProviderName, ProviderName, cloudProviderNamesOf, isFeatureNameDisabled } from '../../../../common/voidSettingsTypes.js';
 import { SettingsForProvider, ModelDump, LocalServer, localServers } from '../void-settings-tsx/ModelsSettings.js';
 import { OneClickSwitchButton } from '../void-settings-tsx/GeneralSettings.js';
 import { SettingGroup } from '../void-settings-tsx/SettingsControls.js';
@@ -164,7 +164,7 @@ const ChatModelStatus = () => {
 	}
 	return <div className='flex items-center gap-2 text-root text-void-fg-2'>
 		<Check className='size-4 text-emerald-500 shrink-0' />
-		<span>Chat model: <span className='text-void-fg-1'>{selection.modelName}</span> ({displayInfoOfProviderName(selection.providerName).title}). Kodia&apos;s other features use a model too: change any of them later in Settings, under Features.</span>
+		<span>Chat model: <span className='text-void-fg-1'>{selection.modelName}</span> ({displayInfoOfProviderName(selection.providerName, settingsState.settingsOfProvider).title}). Kodia&apos;s other features use a model too: change any of them later in Settings, under Features.</span>
 	</div>
 }
 
@@ -199,10 +199,10 @@ const ChooseModel = () => {
 		{source === 'cloud' ? <>
 			<SettingGroup title='Provider'>
 				<Choices
-					options={nonlocalProviderNames}
+					options={cloudProviderNamesOf(settingsState.settingsOfProvider)}
 					selected={cloudProviderName}
 					onSelect={setCloudProviderName}
-					labelOf={p => displayInfoOfProviderName(p).title}
+					labelOf={p => displayInfoOfProviderName(p, settingsState.settingsOfProvider).title}
 					isDone={isSetUp}
 				/>
 				<SettingsForProvider providerName={cloudProviderName} showProviderTitle={false} showProviderSuggestions={true} />

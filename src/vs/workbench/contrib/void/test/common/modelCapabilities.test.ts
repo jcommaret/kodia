@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { catalogModelsOfProvider, defaultModelsOfProvider, getModelCapabilities, getReservedOutputTokenSpace, ModelOverrides } from '../../common/modelCapabilities.js';
-import { defaultOverridesOfModel, OverridesOfModel, ProviderName } from '../../common/voidSettingsTypes.js';
+import { BuiltinProviderName, defaultOverridesOfModel, OverridesOfModel, ProviderName } from '../../common/voidSettingsTypes.js';
 
 // the default (empty) overrides, plus one model's
 const overridesWith = (providerName: ProviderName, modelName: string, overrides: Partial<ModelOverrides>): OverridesOfModel =>
@@ -81,7 +81,7 @@ suite('Kodia - model capabilities', () => {
 	});
 
 	test('each provider has one default model, from the catalog', () => {
-		for (const [providerName, modelNames] of Object.entries(defaultModelsOfProvider) as [ProviderName, readonly string[]][]) {
+		for (const [providerName, modelNames] of Object.entries(defaultModelsOfProvider) as [BuiltinProviderName, readonly string[]][]) {
 			assert.ok(modelNames.length <= 1, `${providerName} has ${modelNames.length} default models`);
 			for (const modelName of modelNames) {
 				assert.ok((catalogModelsOfProvider[providerName] as readonly string[]).includes(modelName), `${providerName}/${modelName} isn't in the catalog`);

@@ -8,14 +8,18 @@ import { defaultModelsOfProvider, defaultProviderSettings, StoredModelOverrides,
 import { ToolApprovalType } from './toolsServiceTypes.js';
 import { InstructionsFramework } from './instructionsFrameworks.js';
 import { VoidSettingsState } from './voidSettingsService.js'
+import { AddedOpenAICompatibleProviderName, BuiltinProviderName, builtinProviderNameOf, isAddedOpenAICompatibleProviderName, isOpenAICompatibleProviderName, ProviderName } from './providerNames.js'
+
+export { builtinProviderNameOf, isAddedOpenAICompatibleProviderName, isOpenAICompatibleProviderName }
+export type { AddedOpenAICompatibleProviderName, BuiltinProviderName, ProviderName }
 
 
 type UnionOfKeys<T> = T extends T ? keyof T : never;
 
 
 
-export type ProviderName = keyof typeof defaultProviderSettings
-export const providerNames = Object.keys(defaultProviderSettings) as ProviderName[]
+// the providers Kodia knows; the settings may have more OpenAI-compatible ones, see providerNamesOf
+export const builtinProviderNames = Object.keys(defaultProviderSettings) as BuiltinProviderName[]
 
 export const ollamaProviderNames = ['ollama'] as const satisfies ProviderName[]
 export const mlxProviderNames = ['mlx'] as const satisfies ProviderName[]
@@ -23,14 +27,24 @@ export const mlxProviderNames = ['mlx'] as const satisfies ProviderName[]
 export const otherLocalProviderNames = ['vLLM', 'lmStudio'] as const satisfies ProviderName[]
 
 export const localProviderNames = [...ollamaProviderNames, ...mlxProviderNames, ...otherLocalProviderNames] satisfies ProviderName[] // all local names
-export const nonlocalProviderNames = providerNames.filter((name) => !(localProviderNames as string[]).includes(name)) // all non-local names
+export const nonlocalProviderNames = builtinProviderNames.filter((name) => !(localProviderNames as string[]).includes(name)) // all non-local names
 
-type CustomSettingName = UnionOfKeys<typeof defaultProviderSettings[ProviderName]>
-type CustomProviderSettings<providerName extends ProviderName> = {
+// Kodia: every provider of the settings: the built-in ones, with the OpenAI-compatible ones the user added after the first one
+export const providerNamesOf = (settingsOfProvider: SettingsOfProvider): ProviderName[] => {
+	const added = Object.keys(settingsOfProvider).filter(isAddedOpenAICompatibleProviderName)
+	return builtinProviderNames.flatMap((providerName): ProviderName[] => providerName === 'openAICompatible' ? [providerName, ...added] : [providerName])
+}
+
+// Kodia: the providers of the settings that aren't a server on the user's computer
+export const cloudProviderNamesOf = (settingsOfProvider: SettingsOfProvider): ProviderName[] =>
+	providerNamesOf(settingsOfProvider).filter(providerName => !(localProviderNames as readonly string[]).includes(providerName))
+
+type CustomSettingName = UnionOfKeys<typeof defaultProviderSettings[BuiltinProviderName]>
+type CustomProviderSettings<providerName extends BuiltinProviderName> = {
 	[k in CustomSettingName]: k extends keyof typeof defaultProviderSettings[providerName] ? string : undefined
 }
 export const customSettingNamesOfProvider = (providerName: ProviderName) => {
-	return Object.keys(defaultProviderSettings[providerName]) as CustomSettingName[]
+	return Object.keys(defaultProviderSettings[builtinProviderNameOf(providerName)]) as CustomSettingName[]
 }
 
 
@@ -47,24 +61,34 @@ export type VoidStatefulModelInfo = { // <-- STATEFUL
 type CommonProviderSettings = {
 	_didFillInProviderSettings: boolean | undefined, // undefined initially, computed when user types in all fields
 	models: VoidStatefulModelInfo[],
+	displayName?: string, // Kodia: the name the user gave an OpenAI-compatible provider
 }
 
-export type SettingsAtProvider<providerName extends ProviderName> = CustomProviderSettings<providerName> & CommonProviderSettings
+export type SettingsAtProvider<providerName extends BuiltinProviderName> = CustomProviderSettings<providerName> & CommonProviderSettings
 
 // part of state
 export type SettingsOfProvider = {
-	[providerName in ProviderName]: SettingsAtProvider<providerName>
+	[providerName in BuiltinProviderName]: SettingsAtProvider<providerName>
+} & {
+	// Kodia: the OpenAI-compatible providers the user added
+	[providerName in AddedOpenAICompatibleProviderName]: SettingsAtProvider<'openAICompatible'>
 }
 
 
-export type SettingName = keyof SettingsAtProvider<ProviderName>
+export type SettingName = keyof SettingsAtProvider<BuiltinProviderName>
 
 type DisplayInfoForProviderName = {
 	title: string,
 	desc?: string,
 }
 
-export const displayInfoOfProviderName = (providerName: ProviderName): DisplayInfoForProviderName => {
+// Kodia: the name the user gave an OpenAI-compatible provider is in the settings: without them, it's 'OpenAI-Compatible'
+export const defaultOpenAICompatibleTitle = 'OpenAI-Compatible'
+
+export const displayInfoOfProviderName = (providerName: ProviderName, settingsOfProvider?: SettingsOfProvider): DisplayInfoForProviderName => {
+	if (isOpenAICompatibleProviderName(providerName)) {
+		return { title: settingsOfProvider?.[providerName]?.displayName?.trim() || defaultOpenAICompatibleTitle }
+	}
 	if (providerName === 'anthropic') {
 		return { title: 'Anthropic', }
 	}
@@ -92,9 +116,6 @@ export const displayInfoOfProviderName = (providerName: ProviderName): DisplayIn
 	else if (providerName === 'mlx') {
 		return { title: 'MLX', }
 	}
-	else if (providerName === 'openAICompatible') {
-		return { title: 'OpenAI-Compatible', }
-	}
 	else if (providerName === 'gemini') {
 		return { title: 'Gemini', }
 	}
@@ -120,7 +141,8 @@ export const displayInfoOfProviderName = (providerName: ProviderName): DisplayIn
 	throw new Error(`descOfProviderName: Unknown provider name: "${providerName}"`)
 }
 
-export const subTextMdOfProviderName = (providerName: ProviderName): string => {
+export const subTextMdOfProviderName = (providerName_: ProviderName): string => {
+	const providerName = builtinProviderNameOf(providerName_)
 
 	if (providerName === 'anthropic') return 'Get your [API Key here](https://console.anthropic.com/settings/keys).'
 	if (providerName === 'openAI') return 'Get your [API Key here](https://platform.openai.com/api-keys).'
@@ -148,7 +170,8 @@ type DisplayInfo = {
 	placeholder: string;
 	isPasswordField?: boolean;
 }
-export const displayInfoOfSettingName = (providerName: ProviderName, settingName: SettingName): DisplayInfo => {
+export const displayInfoOfSettingName = (providerName_: ProviderName, settingName: SettingName): DisplayInfo => {
+	const providerName = builtinProviderNameOf(providerName_)
 	if (settingName === 'apiKey') {
 		return {
 			title: 'API Key',
@@ -241,6 +264,9 @@ export const displayInfoOfSettingName = (providerName: ProviderName, settingName
 			title: '(never)',
 			placeholder: '(never)',
 		}
+	}
+	else if (settingName === 'displayName') {
+		return { title: 'Name', placeholder: defaultOpenAICompatibleTitle }
 	}
 
 	throw new Error(`displayInfo: Unknown setting name: "${settingName}"`)
@@ -418,12 +444,12 @@ export const hasDownloadButtonsOnModelsProviderNames = ['ollama'] as const satis
 // use this in isFeatuerNameDissbled
 export const isProviderNameDisabled = (providerName: ProviderName, settingsState: VoidSettingsState) => {
 
-	const settingsAtProvider = settingsState.settingsOfProvider[providerName]
+	const settingsAtProvider = settingsState.settingsOfProvider[providerName] as SettingsOfProvider[ProviderName] | undefined // an OpenAI-compatible provider the user removed
 	const isAutodetected = (refreshableProviderNames as string[]).includes(providerName)
 
-	const isDisabled = settingsAtProvider.models.length === 0
+	const isDisabled = !settingsAtProvider || settingsAtProvider.models.length === 0
 	if (isDisabled) {
-		return isAutodetected ? 'providerNotAutoDetected' : (!settingsAtProvider._didFillInProviderSettings ? 'notFilledIn' : 'addModel')
+		return isAutodetected ? 'providerNotAutoDetected' : (!settingsAtProvider?._didFillInProviderSettings ? 'notFilledIn' : 'addModel')
 	}
 	return false
 }
@@ -438,11 +464,11 @@ export const isFeatureNameDisabled = (featureName: FeatureName, settingsState: V
 	}
 
 	// if there are any models they can turn on, tell them that
-	const canTurnOnAModel = !!providerNames.find(providerName => settingsState.settingsOfProvider[providerName].models.filter(m => m.isHidden).length !== 0)
+	const canTurnOnAModel = !!providerNamesOf(settingsState.settingsOfProvider).find(providerName => settingsState.settingsOfProvider[providerName].models.filter(m => m.isHidden).length !== 0)
 	if (canTurnOnAModel) return 'needToEnableModel'
 
 	// if there are any providers filled in, then they just need to add a model
-	const anyFilledIn = !!providerNames.find(providerName => settingsState.settingsOfProvider[providerName]._didFillInProviderSettings)
+	const anyFilledIn = !!providerNamesOf(settingsState.settingsOfProvider).find(providerName => settingsState.settingsOfProvider[providerName]._didFillInProviderSettings)
 	if (anyFilledIn) return 'addModel'
 
 	return 'addProvider'
@@ -528,14 +554,19 @@ export type OptionsOfModelSelection = {
 
 
 export type OverridesOfModel = {
-	[providerName in ProviderName]: {
+	[providerName in BuiltinProviderName]: {
+		[modelName: string]: StoredModelOverrides | undefined
+	}
+} & {
+	// Kodia: an OpenAI-compatible provider the user added has none until a model of it gets some
+	[providerName in AddedOpenAICompatibleProviderName]?: {
 		[modelName: string]: StoredModelOverrides | undefined
 	}
 }
 
 
 const overridesOfModel = {} as OverridesOfModel
-for (const providerName of providerNames) { overridesOfModel[providerName] = {} }
+for (const providerName of builtinProviderNames) { overridesOfModel[providerName] = {} }
 export const defaultOverridesOfModel = overridesOfModel
 
 

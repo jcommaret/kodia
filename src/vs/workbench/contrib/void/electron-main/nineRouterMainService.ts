@@ -54,7 +54,7 @@ export class NineRouterMainService implements INineRouterMainService {
 		if (!await this._isUp(origin)) {
 			const command = await this._which('9router', env);
 			if (!command) {
-				return { ok: false, reason: 'not-installed', errorMessage: 'Install 9router with `npm install -g 9router`, then open Kodia\'s settings again.' };
+				return { ok: false, reason: 'not-installed', errorMessage: 'It isn\'t installed: 9router is an npm package, to install in a terminal with `npm install -g 9router` (it needs Node.js). Then restart Kodia.' };
 			}
 			this._logService.info(`[Kodia] Starting 9router: ${command} ${nineRouterArgs(port).join(' ')}`);
 			// with no terminal, 9router runs in the background with an icon in the menu bar, from where the user quits it

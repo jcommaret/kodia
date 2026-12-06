@@ -34,7 +34,7 @@ export const openAICompatiblePresets: readonly OpenAICompatiblePreset[] = [
 		id: '9router',
 		title: '9router',
 		endpoint: NINE_ROUTER_ENDPOINT,
-		subTextMd: `[9router](https://github.com/decolua/9router) routes to the providers and subscriptions you connect on its [dashboard](http://127.0.0.1:${NINE_ROUTER_PORT}/dashboard). Kodia starts it on your computer (install it with \`npm install -g 9router\`), gets its API key and lists its models.`,
+		subTextMd: `[9router](https://github.com/decolua/9router) routes to the providers and subscriptions you connect on its [dashboard](http://127.0.0.1:${NINE_ROUTER_PORT}/dashboard). It's an npm package to install first, in a terminal: \`npm install -g 9router\` (it needs [Node.js](https://nodejs.org)). Kodia then starts it on your computer, gets its API key and lists its models.`,
 		shownModels: 'all',
 	},
 	{

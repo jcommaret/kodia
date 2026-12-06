@@ -17,6 +17,7 @@ import { getModelCapabilities, StoredModelOverrides } from '../../../../common/m
 import { parseModelOverridesText, systemMessageOptions, toolFormatOptions } from '../../../../common/helpers/modelOverridesInput.js';
 import { isFreeOpenRouterModel } from '../../../../common/openRouterModels.js';
 import { AddButton, AddRowButton, AnimatedCheckmarkButton, ConfirmButton, GlobalSettingSwitch, SettingGroup, SettingsSection, SettingSwitch } from './SettingsControls.js'
+import { openAICompatiblePresets, OpenAICompatiblePresetId, presetOfId } from '../../../../common/openAICompatiblePresets.js'
 
 const ButtonLeftTextRightOption = ({ text, leftButton }: { text: string, leftButton?: React.ReactNode }) => {
 
@@ -658,6 +659,12 @@ export const SettingsForProvider = ({ providerName, showProviderTitle, showProvi
 	]
 
 	const { title: providerTitle } = displayInfoOfProviderName(providerName, voidSettingsState.settingsOfProvider)
+	// undefined for a moment when the provider was just removed
+	const providerSettings = voidSettingsState.settingsOfProvider[providerName] as Record<string, unknown> | undefined
+	const preset = presetOfId(providerSettings?.preset as string | undefined)
+	// a provider just added: the first field to fill in (a preset's has its name and base URL)
+	const settingNameToFocus = !focusFirstSetting ? undefined
+		: settingNames.find(settingName => !providerSettings?.[settingName]) ?? settingNames[0]
 
 	return <div data-provider-name={providerName}>
 
@@ -688,9 +695,9 @@ export const SettingsForProvider = ({ providerName, showProviderTitle, showProvi
 					key={settingName}
 					providerName={providerName}
 					settingName={settingName}
-					autoFocus={focusFirstSetting && i === 0}
+					autoFocus={settingName === settingNameToFocus}
 					subTextMd={i !== settingNames.length - 1 ? null
-						: <ChatMarkdownRender string={subTextMdOfProviderName(providerName)} chatMessageLocation={undefined} />}
+						: <ChatMarkdownRender string={preset?.subTextMd ?? subTextMdOfProviderName(providerName)} chatMessageLocation={undefined} />}
 				/>
 			})}
 
@@ -699,7 +706,8 @@ export const SettingsForProvider = ({ providerName, showProviderTitle, showProvi
 					<WarningBox className="pl-2 mb-4" text={`Please install an Ollama model. We'll auto-detect it.`} />
 					: (providerName === 'mlx' || providerName === 'lmStudio' || providerName === 'vLLM') ?
 						<WarningBox className="pl-2 mb-4" text={`Start your local server — Kodia will auto-detect models at the endpoint.`} />
-						: <WarningBox className="pl-2 mb-4" text={`Please add a model for ${providerTitle} (Models section).`} />
+						: preset ? <WarningBox className="pl-2 mb-4" text={`Switch on a model of ${providerTitle} under Available models.`} />
+							: <WarningBox className="pl-2 mb-4" text={`Please add a model for ${providerTitle} (Models section).`} />
 				: null}
 		</div>
 	</div >
@@ -851,8 +859,8 @@ const CloudProviders = () => {
 
 	// the provider the user just added, whose name they type first
 	const [newProviderName, setNewProviderName] = useState<ProviderName | null>(null)
-	const addProvider = async () => {
-		setNewProviderName(await voidSettingsService.addOpenAICompatibleProvider())
+	const addProvider = async (presetId?: OpenAICompatiblePresetId) => {
+		setNewProviderName(await voidSettingsService.addOpenAICompatibleProvider(presetId))
 	}
 
 	const toggleOthers = () => {
@@ -872,7 +880,10 @@ const CloudProviders = () => {
 		{firstProviderNames.length === 0 && <div className='text-sm text-void-fg-3'>No cloud provider is set up yet: pick one below.</div>}
 		{firstProviderNames.map(providerName => <CloudProvider key={providerName} providerName={providerName} onRemove={onRemoveOf(providerName)} isNew={providerName === newProviderName} />)}
 
-		<AddRowButton text='Add an OpenAI-compatible provider' onClick={addProvider} />
+		<div className='flex flex-wrap items-center gap-x-5 gap-y-1'>
+			<AddRowButton text='Add an OpenAI-compatible provider' onClick={() => addProvider()} />
+			{openAICompatiblePresets.map(preset => <AddRowButton key={preset.id} text={preset.title} onClick={() => addProvider(preset.id)} />)}
+		</div>
 
 		{otherProviderNames.length > 0 && <div className='cloud-providers-others'>
 			<button

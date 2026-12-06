@@ -6,6 +6,7 @@
 import { InternalToolInfo } from './prompt/prompts.js'
 import { ToolName, ToolParamName } from './toolsServiceTypes.js'
 import { ChatMode, ModelSelection, ModelSelectionOptions, OverridesOfModel, ProviderName, RefreshableProviderName, SettingsOfProvider } from './voidSettingsTypes.js'
+import type { OpenAICompatibleProviderName } from './providerNames.js'
 
 
 export const errorDetails = (fullError: Error | null): string | null => {
@@ -234,13 +235,13 @@ export type ModelListParams<ModelResponse> = {
 
 // params to the service
 export type ServiceModelListParams<modelResponse> = {
-	providerName: RefreshableProviderName;
+	providerName: RefreshableProviderName | OpenAICompatibleProviderName; // Kodia: and the OpenAI-compatible providers of a preset
 	onSuccess: (param: { models: modelResponse[] }) => void;
 	onError: (param: { error: any }) => void;
 }
 
 type BlockedMainModelListParams = 'onSuccess' | 'onError'
-export type MainModelListParams<modelResponse> = Omit<ModelListParams<modelResponse>, BlockedMainModelListParams> & { providerName: RefreshableProviderName, requestId: string }
+export type MainModelListParams<modelResponse> = Omit<ModelListParams<modelResponse>, BlockedMainModelListParams> & { providerName: RefreshableProviderName | OpenAICompatibleProviderName, requestId: string }
 
 export type EventModelListOnSuccessParams<modelResponse> = Parameters<ModelListParams<modelResponse>['onSuccess']>[0] & { requestId: string }
 export type EventModelListOnErrorParams<modelResponse> = Parameters<ModelListParams<modelResponse>['onError']>[0] & { requestId: string }

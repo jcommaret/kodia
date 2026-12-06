@@ -219,6 +219,8 @@ import { LLMMessageChannel } from '../../workbench/contrib/void/electron-main/se
 import { VoidSCMService } from '../../workbench/contrib/void/electron-main/voidSCMMainService.js';
 import { MlxMainService } from '../../workbench/contrib/void/electron-main/mlxMainService.js';
 import { IMlxMainService } from '../../workbench/contrib/void/common/mlxTypes.js';
+import { NineRouterMainService } from '../../workbench/contrib/void/electron-main/nineRouterMainService.js';
+import { INineRouterMainService, NINE_ROUTER_CHANNEL } from '../../workbench/contrib/void/common/nineRouterTypes.js';
 import { IVoidSCMService } from '../../workbench/contrib/void/common/voidSCMTypes.js';
 import { MCPChannel } from '../../workbench/contrib/void/electron-main/mcpChannel.js';
 import { IKodiaWebFetchService } from '../../workbench/contrib/void/common/webFetchTypes.js';
@@ -1364,6 +1366,7 @@ export class CodeApplication extends Disposable {
 		services.set(IVoidUpdateService, new SyncDescriptor(VoidMainUpdateService, undefined, false));
 		services.set(IVoidSCMService, new SyncDescriptor(VoidSCMService, undefined, false));
 		services.set(IMlxMainService, new SyncDescriptor(MlxMainService, undefined, false));
+		services.set(INineRouterMainService, new SyncDescriptor(NineRouterMainService, undefined, false));
 		services.set(IKodiaWebFetchService, new SyncDescriptor(KodiaWebFetchMainService, undefined, false));
 		services.set(IKodiaWindowsService, new SyncDescriptor(KodiaWindowsMainService, undefined, false));
 
@@ -1557,6 +1560,10 @@ export class CodeApplication extends Disposable {
 
 		const mlxChannel = ProxyChannel.fromService(accessor.get(IMlxMainService), disposables);
 		mainProcessElectronServer.registerChannel('void-channel-mlx', mlxChannel);
+
+		// Kodia: starts 9router and gets its API key, for a provider of the 9router preset
+		const nineRouterChannel = ProxyChannel.fromService(accessor.get(INineRouterMainService), disposables);
+		mainProcessElectronServer.registerChannel(NINE_ROUTER_CHANNEL, nineRouterChannel);
 
 		// Kodia: the fetch_url tool
 		const webFetchChannel = ProxyChannel.fromService(accessor.get(IKodiaWebFetchService), disposables);

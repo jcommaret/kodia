@@ -8,10 +8,11 @@ import { defaultModelsOfProvider, defaultProviderSettings, StoredModelOverrides,
 import { ToolApprovalType } from './toolsServiceTypes.js';
 import { InstructionsFramework } from './instructionsFrameworks.js';
 import { VoidSettingsState } from './voidSettingsService.js'
-import { AddedOpenAICompatibleProviderName, BuiltinProviderName, builtinProviderNameOf, isAddedOpenAICompatibleProviderName, isOpenAICompatibleProviderName, ProviderName } from './providerNames.js'
+import { AddedOpenAICompatibleProviderName, BuiltinProviderName, builtinProviderNameOf, isAddedOpenAICompatibleProviderName, isOpenAICompatibleProviderName, OpenAICompatibleProviderName, ProviderName } from './providerNames.js'
+import type { OpenAICompatiblePresetId } from './openAICompatiblePresets.js'
 
 export { builtinProviderNameOf, isAddedOpenAICompatibleProviderName, isOpenAICompatibleProviderName }
-export type { AddedOpenAICompatibleProviderName, BuiltinProviderName, ProviderName }
+export type { AddedOpenAICompatibleProviderName, BuiltinProviderName, OpenAICompatibleProviderName, ProviderName }
 
 
 type UnionOfKeys<T> = T extends T ? keyof T : never;
@@ -62,6 +63,7 @@ type CommonProviderSettings = {
 	_didFillInProviderSettings: boolean | undefined, // undefined initially, computed when user types in all fields
 	models: VoidStatefulModelInfo[],
 	displayName?: string, // Kodia: the name the user gave an OpenAI-compatible provider
+	preset?: OpenAICompatiblePresetId, // Kodia: the preset an OpenAI-compatible provider was added from (9router...)
 }
 
 export type SettingsAtProvider<providerName extends BuiltinProviderName> = CustomProviderSettings<providerName> & CommonProviderSettings
@@ -259,7 +261,7 @@ export const displayInfoOfSettingName = (providerName_: ProviderName, settingNam
 			placeholder: '(never)',
 		}
 	}
-	else if (settingName === 'models') {
+	else if (settingName === 'models' || settingName === 'preset') {
 		return {
 			title: '(never)',
 			placeholder: '(never)',

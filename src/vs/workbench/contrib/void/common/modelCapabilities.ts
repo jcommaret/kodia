@@ -3,7 +3,8 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE.txt for more information.
  *--------------------------------------------------------------------------------------*/
 
-import { FeatureName, ModelSelectionOptions, OverridesOfModel, ProviderName, SettingsOfProvider } from './voidSettingsTypes.js';
+import { FeatureName, ModelSelectionOptions, OverridesOfModel, SettingsOfProvider } from './voidSettingsTypes.js';
+import { BuiltinProviderName, builtinProviderNameOf, ProviderName } from './providerNames.js';
 import { LLMUsage } from './sendLLMMessageTypes.js';
 
 
@@ -162,7 +163,7 @@ export const catalogModelsOfProvider = {
 	liteLLM: [],
 
 
-} as const satisfies Record<ProviderName, string[]>
+} as const satisfies Record<BuiltinProviderName, string[]>
 
 // Kodia: the one model a provider's section has before its list of models is read, its most recent. The others come
 // from the provider's API (providerModels.ts), switched off, with their capabilities from the catalog
@@ -184,7 +185,7 @@ export const defaultModelsOfProvider = {
 	microsoftAzure: [],
 	awsBedrock: [],
 	liteLLM: [],
-} as const satisfies { [providerName in ProviderName]: typeof catalogModelsOfProvider[providerName][number][] }
+} as const satisfies { [providerName in BuiltinProviderName]: typeof catalogModelsOfProvider[providerName][number][] }
 
 
 
@@ -2002,7 +2003,7 @@ const openRouterSettings: VoidStaticProviderInfo = {
 
 // ---------------- model settings of everything above ----------------
 
-const modelSettingsOfProvider: { [providerName in ProviderName]: VoidStaticProviderInfo } = {
+const modelSettingsOfProvider: { [providerName in BuiltinProviderName]: VoidStaticProviderInfo } = {
 	openAI: openAISettings,
 	anthropic: anthropicSettings,
 	xAI: xAISettings,
@@ -2057,7 +2058,8 @@ export const getModelCapabilities = (
 
 	const lowercaseModelName = modelName.toLowerCase()
 
-	const { modelOptions, modelOptionsFallback } = modelSettingsOfProvider[providerName]
+	// an OpenAI-compatible provider the user added is one more 'openAICompatible', with its own overrides and detected models
+	const { modelOptions, modelOptionsFallback } = modelSettingsOfProvider[builtinProviderNameOf(providerName)]
 
 	// Get any override settings for this model
 	const overrides = overridesAsCapabilities(overridesOfModel?.[providerName]?.[modelName]);
@@ -2105,7 +2107,7 @@ export const getUsageCost = (usage: LLMUsage, cost: VoidStaticModelInfo['cost'])
 
 // non-model settings
 export const getProviderCapabilities = (providerName: ProviderName) => {
-	const { providerReasoningIOSettings } = modelSettingsOfProvider[providerName]
+	const { providerReasoningIOSettings } = modelSettingsOfProvider[builtinProviderNameOf(providerName)]
 	return { providerReasoningIOSettings }
 }
 

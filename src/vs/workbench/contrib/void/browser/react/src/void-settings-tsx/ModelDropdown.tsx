@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------*/
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FeatureName, featureNames, isFeatureNameDisabled, ModelSelection, modelSelectionsEqual, ProviderName, providerNames, SettingsOfProvider, displayInfoOfProviderName } from '../../../../../../../workbench/contrib/void/common/voidSettingsTypes.js'
+import { FeatureName, featureNames, isFeatureNameDisabled, ModelSelection, modelSelectionsEqual, ProviderName, SettingsOfProvider, displayInfoOfProviderName } from '../../../../../../../workbench/contrib/void/common/voidSettingsTypes.js'
 import { useSettingsState, useRefreshModelState, useAccessor } from '../util/services.js'
 import { _VoidSelectBox, VoidCustomDropdownBox } from '../util/inputs.js'
 import { SelectBox } from '../../../../../../../base/browser/ui/selectBox/selectBox.js'
@@ -42,7 +42,7 @@ const ModelSelectBox = ({ options, featureName, className }: { options: ModelOpt
 		onChangeOption={onChangeOption}
 		getOptionDisplayName={(option) => option.name}
 		getOptionDropdownName={(option) => option.name}
-		getOptionDropdownDetail={(option) => displayInfoOfProviderName(option.selection.providerName).title}
+		getOptionDropdownDetail={(option) => displayInfoOfProviderName(option.selection.providerName, voidSettingsService.state.settingsOfProvider).title}
 		getOptionsEqual={(a, b) => optionsEqual([a], [b])}
 		hasSeparatorBefore={(option, previousOption) => isFree(previousOption) && !isFree(option)}
 		className={className}

@@ -5,7 +5,7 @@
 
 import { SendLLMMessageParams, OnText, OnFinalMessage, OnError } from '../../common/sendLLMMessageTypes.js';
 import { IMetricsService } from '../../common/metricsService.js';
-import { displayInfoOfProviderName } from '../../common/voidSettingsTypes.js';
+import { builtinProviderNameOf, displayInfoOfProviderName } from '../../common/voidSettingsTypes.js';
 import { setDetectedModelOptions } from '../../common/modelCapabilities.js';
 import { sendLLMMessageToProviderImplementation } from './sendLLMMessage.impl.js';
 
@@ -86,7 +86,7 @@ export const sendLLMMessage = async ({
 
 		// handle failed to fetch errors, which give 0 information by design
 		if (errorMessage === 'TypeError: fetch failed')
-			errorMessage = `Failed to fetch from ${displayInfoOfProviderName(providerName).title}. This likely means you specified the wrong endpoint in Kodia's Settings, or your local model provider like Ollama is powered off.`
+			errorMessage = `Failed to fetch from ${displayInfoOfProviderName(providerName, settingsOfProvider).title}. This likely means you specified the wrong endpoint in Kodia's Settings, or your local model provider like Ollama is powered off.`
 
 		captureLLMEvent(`${loggingName} - Error`, { error: errorMessage })
 		onError_({ message: errorMessage, fullError })
@@ -109,7 +109,8 @@ export const sendLLMMessage = async ({
 
 
 	try {
-		const implementation = sendLLMMessageToProviderImplementation[providerName]
+		// an OpenAI-compatible provider the user added is sent like the first one, with its own settings
+		const implementation = sendLLMMessageToProviderImplementation[builtinProviderNameOf(providerName)]
 		if (!implementation) {
 			onError({ message: `Error: Provider "${providerName}" not recognized.`, fullError: null })
 			return

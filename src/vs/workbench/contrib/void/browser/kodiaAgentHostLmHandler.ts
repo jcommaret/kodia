@@ -22,7 +22,7 @@ import { IMlxService } from '../common/mlxService.js';
 import { prepareSimpleLLMMessages } from '../common/prepareLLMMessages.js';
 import { ILLMMessageService } from '../common/sendLLMMessageService.js';
 import { IVoidSettingsService } from '../common/voidSettingsService.js';
-import { displayInfoOfProviderName, ModelSelection, ProviderName, providerNames } from '../common/voidSettingsTypes.js';
+import { displayInfoOfProviderName, ModelSelection, ProviderName, providerNamesOf } from '../common/voidSettingsTypes.js';
 
 /**
  * Serves the Kodia agent of the Agents Window with Kodia's own LLM service, so
@@ -108,10 +108,11 @@ class KodiaAgentHostLmHandler extends Disposable implements IKodiaAgentHostLmHan
 		await this._voidSettingsService.waitForInitState;
 		// `_modelOptions` is every model switched on for a provider that is set up
 		// ("Show in Dropdown" in Kodia settings): Gemini, MLX, OpenRouter, and the rest.
-		const { _modelOptions, overridesOfModel } = this._voidSettingsService.state;
+		const { _modelOptions, overridesOfModel, settingsOfProvider } = this._voidSettingsService.state;
 		return _modelOptions.map(({ name, selection: { providerName, modelName } }) => {
 			const { contextWindow, supportsVision } = getModelCapabilities(providerName, modelName, overridesOfModel);
-			const providerTitle = displayInfoOfProviderName(providerName).title;
+			// an OpenAI-compatible provider the user added shows with the name they gave it
+			const providerTitle = displayInfoOfProviderName(providerName, settingsOfProvider).title;
 			const label = name.includes(providerTitle) ? name : `${providerTitle} · ${name}`;
 			return { vendor: providerName, id: modelName, name: label, maxContextWindowTokens: contextWindow, supportsVision: !!supportsVision };
 		});
@@ -123,7 +124,8 @@ class KodiaAgentHostLmHandler extends Disposable implements IKodiaAgentHostLmHan
 
 	// `onText` of Kodia's LLM service holds the whole text and reasoning so far: the agent is sent what each adds.
 	async chatStream(request: IByokLmChatRequest, onDelta: (delta: IByokLmChatDelta) => void, token: CancellationToken): Promise<IByokLmChatResult> {
-		if (!(providerNames as readonly string[]).includes(request.vendor)) {
+		// an OpenAI-compatible provider the user added is one of the providers until they remove it
+		if (!(providerNamesOf(this._voidSettingsService.state.settingsOfProvider) as readonly string[]).includes(request.vendor)) {
 			return { output: [], error: `Unknown Kodia provider: ${request.vendor}` };
 		}
 		const modelSelection: ModelSelection = { providerName: request.vendor as ProviderName, modelName: request.modelId };

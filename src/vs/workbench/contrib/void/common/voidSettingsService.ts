@@ -12,12 +12,13 @@ import { createDecorator } from '../../../../platform/instantiation/common/insta
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
 import { IMetricsService } from './metricsService.js';
 import { defaultModelsOfProvider, defaultProviderSettings, getModelCapabilities, StoredModelOverrides, setDetectedModelOptions, VoidStaticModelInfo } from './modelCapabilities.js';
+import { displayNameOfNewOpenAICompatibleProvider, newAddedOpenAICompatibleProviderName, settingsOfProviderOfStoredState, settingsWithAddedOpenAICompatibleProvider, stateWithoutOpenAICompatibleProvider } from './openAICompatibleProviders.js';
 import { DetectedModel } from './providerModels.js';
 import { instructionsFrameworkContentForKodia } from './instructionsFrameworks.js';
 import { VOID_SETTINGS_STORAGE_KEY } from './storageKeys.js';
 import { isMacintosh } from '../../../../base/common/platform.js';
 import { dedupeProviderModels, normalizeAutodetectedModelNamesForProvider } from './localSingleModelProviders.js';
-import { defaultSettingsOfProvider, displayInfoOfProviderName, FeatureName, ProviderName, ModelSelectionOfFeature, SettingsOfProvider, SettingName, providerNames, ModelSelection, modelSelectionsEqual, featureNames, VoidStatefulModelInfo, GlobalSettings, GlobalSettingName, defaultGlobalSettings, ModelSelectionOptions, OptionsOfModelSelection, ChatMode, OverridesOfModel, defaultOverridesOfModel, MCPUserStateOfName as MCPUserStateOfName, MCPUserState } from './voidSettingsTypes.js';
+import { AddedOpenAICompatibleProviderName, builtinProviderNameOf, defaultSettingsOfProvider, displayInfoOfProviderName, FeatureName, ProviderName, ModelSelectionOfFeature, SettingsOfProvider, SettingName, providerNamesOf, ModelSelection, modelSelectionsEqual, featureNames, VoidStatefulModelInfo, GlobalSettings, GlobalSettingName, defaultGlobalSettings, ModelSelectionOptions, OptionsOfModelSelection, ChatMode, OverridesOfModel, defaultOverridesOfModel, MCPUserStateOfName as MCPUserStateOfName, MCPUserState } from './voidSettingsTypes.js';
 
 
 // name is the name in the dropdown
@@ -85,6 +86,11 @@ export interface IVoidSettingsService {
 	addModel(providerName: ProviderName, modelName: string): void;
 	deleteModel(providerName: ProviderName, modelName: string): boolean;
 
+	/** Kodia: adds an OpenAI-compatible provider, not set up yet, and returns its name. */
+	addOpenAICompatibleProvider(): Promise<AddedOpenAICompatibleProviderName>;
+	/** Kodia: removes an OpenAI-compatible provider the user added; the first one, `openAICompatible`, is set back to its defaults. */
+	removeOpenAICompatibleProvider(providerName: 'openAICompatible' | AddedOpenAICompatibleProviderName): Promise<void>;
+
 	addMCPUserStateOfNames(userStateOfName: MCPUserStateOfName): Promise<void>;
 	removeMCPUserStateOfNames(serverNames: string[]): Promise<void>;
 	setMCPServerState(serverName: string, state: MCPUserState): Promise<void>;
@@ -137,8 +143,8 @@ const _stateWithMergedDefaultModels = (state: VoidSettingsState): VoidSettingsSt
 	let newSettingsOfProvider = state.settingsOfProvider
 
 	// recompute default models
-	for (const providerName of providerNames) {
-		const defaultModels = defaultSettingsOfProvider[providerName]?.models ?? []
+	for (const providerName of providerNamesOf(newSettingsOfProvider)) {
+		const defaultModels = defaultSettingsOfProvider[builtinProviderNameOf(providerName)]?.models ?? []
 		const defaultModelNames = defaultModels.map(m => m.modelName)
 		// Kodia: a model that is no longer a default stays when the user had switched it on, as a model of their own
 		// (the provider's list of models brings it back as a detected one, see providerModelsContrib.ts)
@@ -159,15 +165,45 @@ const _stateWithMergedDefaultModels = (state: VoidSettingsState): VoidSettingsSt
 	}
 }
 
+// The models of the model menus: those switched on, of the providers that are set up (each OpenAI-compatible provider
+// the user added is one more provider). A model two providers have is named with its provider.
+export const modelOptionsOf = (settingsOfProvider: SettingsOfProvider): ModelOption[] => {
+	const providerNames = providerNamesOf(settingsOfProvider)
+
+	const visibleModelNameCounts = new Map<string, number>()
+	for (const providerName of providerNames) {
+		if (!settingsOfProvider[providerName]._didFillInProviderSettings) continue
+		for (const { modelName, isHidden } of settingsOfProvider[providerName].models) {
+			if (isHidden) continue
+			visibleModelNameCounts.set(modelName, (visibleModelNameCounts.get(modelName) ?? 0) + 1)
+		}
+	}
+
+	const modelOptions: ModelOption[] = []
+	for (const providerName of providerNames) {
+		const providerTitle = displayInfoOfProviderName(providerName, settingsOfProvider).title
+		if (!settingsOfProvider[providerName]._didFillInProviderSettings) continue // if disabled, don't display model options
+		for (const { modelName, isHidden } of settingsOfProvider[providerName].models) {
+			if (isHidden) continue
+			const showProviderInName = (visibleModelNameCounts.get(modelName) ?? 0) > 1
+			const name = showProviderInName ? `${modelName} (${providerTitle})` : modelName
+			modelOptions.push({ name, selection: { providerName, modelName } })
+		}
+	}
+	return modelOptions
+}
+
 const _validatedModelState = (state: Omit<VoidSettingsState, '_modelOptions'>): VoidSettingsState => {
 
 	let newSettingsOfProvider = state.settingsOfProvider
+
+	const providerNames = providerNamesOf(newSettingsOfProvider)
 
 	// recompute _didFillInProviderSettings
 	for (const providerName of providerNames) {
 		const settingsAtProvider = newSettingsOfProvider[providerName]
 
-		const didFillInProviderSettings = Object.keys(defaultProviderSettings[providerName]).every(key => !!settingsAtProvider[key as keyof typeof settingsAtProvider])
+		const didFillInProviderSettings = Object.keys(defaultProviderSettings[builtinProviderNameOf(providerName)]).every(key => !!settingsAtProvider[key as keyof typeof settingsAtProvider])
 
 		if (didFillInProviderSettings === settingsAtProvider._didFillInProviderSettings) continue
 
@@ -199,26 +235,7 @@ const _validatedModelState = (state: Omit<VoidSettingsState, '_modelOptions'>): 
 	setDetectedModelOptions(newSettingsOfProvider)
 
 	// update model options
-	const visibleModelNameCounts = new Map<string, number>()
-	for (const providerName of providerNames) {
-		if (!newSettingsOfProvider[providerName]._didFillInProviderSettings) continue
-		for (const { modelName, isHidden } of newSettingsOfProvider[providerName].models) {
-			if (isHidden) continue
-			visibleModelNameCounts.set(modelName, (visibleModelNameCounts.get(modelName) ?? 0) + 1)
-		}
-	}
-
-	let newModelOptions: ModelOption[] = []
-	for (const providerName of providerNames) {
-		const providerTitle = displayInfoOfProviderName(providerName).title
-		if (!newSettingsOfProvider[providerName]._didFillInProviderSettings) continue // if disabled, don't display model options
-		for (const { modelName, isHidden } of newSettingsOfProvider[providerName].models) {
-			if (isHidden) continue
-			const showProviderInName = (visibleModelNameCounts.get(modelName) ?? 0) > 1
-			const name = showProviderInName ? `${modelName} (${providerTitle})` : modelName
-			newModelOptions.push({ name, selection: { providerName, modelName } })
-		}
-	}
+	const newModelOptions = modelOptionsOf(newSettingsOfProvider)
 
 	// now that model options are updated, make sure the selection is valid
 	// if the user-selected model is no longer in the list, update the selection for each feature that needs it to something relevant (the 0th model available, or null)
@@ -301,8 +318,27 @@ class VoidSettingsService extends Disposable implements IVoidSettingsService {
 
 		// another window changed the settings (several editor windows, or one and the Agents Window, may be open)
 		this._register(this._storageService.onDidChangeValue(StorageScope.APPLICATION, VOID_SETTINGS_STORAGE_KEY, this._store)(e => {
-			if (e.external) this.readAndInitializeState()
+			if (!e.external) return
+			const value = this._storageService.get(VOID_SETTINGS_STORAGE_KEY, StorageScope.APPLICATION)
+			if (value !== undefined && this._isEchoOfStoredValue(value)) return
+			this.readAndInitializeState()
 		}))
+	}
+
+	// The main process sends a window what the window stored too, as an external change, and may send it after the window
+	// stored a newer value: reading it back would undo the newer changes (an OpenAI-compatible provider just added...). It
+	// sends it within a moment: an older value of the window that comes later is another window's, which went back to it.
+	private _lastStoredValue: string | undefined
+	private _recentlyStoredValues: { value: string; time: number }[] = []
+	private static readonly _ECHO_DELAY_MS = 3000
+
+	private _isEchoOfStoredValue(value: string): boolean {
+		return value === this._lastStoredValue || this._recentStoredValues().some(v => v.value === value)
+	}
+
+	private _recentStoredValues() {
+		const now = Date.now()
+		return this._recentlyStoredValues = this._recentlyStoredValues.filter(v => now - v.time < VoidSettingsService._ECHO_DELAY_MS)
 	}
 
 
@@ -366,34 +402,8 @@ class VoidSettingsService extends Disposable implements IVoidSettingsService {
 				// ...readS.settingsOfProvider,
 			}
 
-			for (const providerName of providerNames) {
-				readS.settingsOfProvider[providerName] = {
-					...defaultSettingsOfProvider[providerName],
-					...readS.settingsOfProvider[providerName],
-				} as any
-
-				// conversion from 1.0.3 to 1.2.5 (can remove this when enough people update)
-				for (const m of readS.settingsOfProvider[providerName].models) {
-					if (!m.type) {
-						const old = (m as { isAutodetected?: boolean; isDefault?: boolean })
-						if (old.isAutodetected)
-							m.type = 'autodetected'
-						else if (old.isDefault)
-							m.type = 'default'
-						else m.type = 'custom'
-					}
-				}
-
-				// remove when enough people have had it run (default is now {})
-				if (providerName === 'openAICompatible' && !readS.settingsOfProvider[providerName].headersJSON) {
-					readS.settingsOfProvider[providerName].headersJSON = '{}'
-				}
-
-				readS.settingsOfProvider[providerName].models = dedupeProviderModels(
-					providerName,
-					readS.settingsOfProvider[providerName].models,
-				)
-			}
+			// the providers Kodia knows, and the OpenAI-compatible ones the user added
+			readS = { ...readS, settingsOfProvider: settingsOfProviderOfStoredState(readS.settingsOfProvider) }
 		}
 
 		catch (e) {
@@ -426,6 +436,8 @@ class VoidSettingsService extends Disposable implements IVoidSettingsService {
 	private async _storeState() {
 		const state = this.state
 		const encryptedState = await this._encryptionService.encrypt(JSON.stringify(state))
+		this._lastStoredValue = encryptedState
+		this._recentStoredValues().push({ value: encryptedState, time: Date.now() })
 		this._storageService.store(VOID_SETTINGS_STORAGE_KEY, encryptedState, StorageScope.APPLICATION, StorageTarget.USER);
 	}
 
@@ -583,7 +595,7 @@ class VoidSettingsService extends Disposable implements IVoidSettingsService {
 	setDetectedModels(providerName: ProviderName, detectedModels_: DetectedModel[], shownModelNames?: readonly string[]) {
 		const { models } = this.state.settingsOfProvider[providerName]
 		// a default model stays a default one (a detected model by its name would replace it)
-		const defaultModelNames: readonly string[] = defaultModelsOfProvider[providerName]
+		const defaultModelNames: readonly string[] = defaultModelsOfProvider[builtinProviderNameOf(providerName)]
 		const detectedModels = detectedModels_.filter(m => !defaultModelNames.includes(m.modelName))
 		const capabilitiesOfModel = Object.fromEntries(detectedModels.map(m => [m.modelName, m.capabilities]))
 		const newModels = _modelsWithSwappedInNewModels({ providerName, existingModels: models, models: detectedModels.map(m => m.modelName), type: 'autodetected', capabilitiesOfModel, hideNewModels: true, shownNewModels: shownModelNames })
@@ -635,6 +647,30 @@ class VoidSettingsService extends Disposable implements IVoidSettingsService {
 		this._metricsService.capture('Delete Model', { providerName, modelName })
 
 		return true
+	}
+
+	addOpenAICompatibleProvider = async (): Promise<AddedOpenAICompatibleProviderName> => {
+		const { settingsOfProvider } = this.state
+		const providerName = newAddedOpenAICompatibleProviderName(settingsOfProvider)
+		const displayName = displayNameOfNewOpenAICompatibleProvider(settingsOfProvider)
+		this.state = _validatedModelState({ ...this.state, settingsOfProvider: settingsWithAddedOpenAICompatibleProvider(settingsOfProvider, providerName, displayName) })
+		await this._storeState()
+		this._onDidChangeState.fire()
+		this._metricsService.capture('Add OpenAI-Compatible Provider', {})
+		return providerName
+	}
+
+	removeOpenAICompatibleProvider = async (providerName: 'openAICompatible' | AddedOpenAICompatibleProviderName): Promise<void> => {
+		const chatSelectionBefore = this.state.modelSelectionOfFeature['Chat']
+		this.state = _validatedModelState(stateWithoutOpenAICompatibleProvider(this.state, providerName))
+		await this._storeState()
+		this._onDidChangeState.fire()
+		this._metricsService.capture('Remove OpenAI-Compatible Provider', {})
+		// the chat's model may have been one of the provider's: the features synced to it follow
+		if (chatSelectionBefore?.providerName === providerName) {
+			if (this.state.globalSettings.syncApplyToChat) this._onUpdate_syncApplyToChat()
+			if (this.state.globalSettings.syncSCMToChat) this._onUpdate_syncSCMToChat()
+		}
 	}
 
 	// MCP Server State

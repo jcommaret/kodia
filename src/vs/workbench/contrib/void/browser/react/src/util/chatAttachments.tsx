@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { URI } from '../../../../../../../base/common/uri.js';
 import { StagingSelectionItem } from '../../../../common/chatThreadServiceTypes.js';
+import { VOID_ATTACH_TERMINAL_ACTION_ID } from '../../../actionIDs.js';
 import { getModelCapabilities } from '../../../../common/modelCapabilities.js';
 import { base64OfBlob, chatImageOfFile, isChatImageFile } from './chatImages.js';
 import { useAccessor } from './services.js';
@@ -84,4 +85,13 @@ export const useAttachChatFiles = () => {
 		if (refusedPdfs) notificationService.warn(`${modelName} can't read PDFs. Pick a Claude, GPT or Gemini model, or enable "supportsPDF" for it in the model settings.`)
 		return true
 	}, [chatThreadService, notificationService, voidSettingsService, languageService])
+}
+
+// Attaches terminals to the chat message being written, as their selection or recent output: the terminal button of the chat
+// input (no resources: it asks which of the open terminals) and a drop of terminal tabs onto it (their resources).
+export const useAttachTerminals = () => {
+	const commandService = useAccessor().get('ICommandService')
+	return useCallback((resources?: string[]) => {
+		commandService.executeCommand(VOID_ATTACH_TERMINAL_ACTION_ID, resources)
+	}, [commandService])
 }

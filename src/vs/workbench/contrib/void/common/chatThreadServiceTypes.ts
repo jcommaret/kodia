@@ -142,6 +142,16 @@ export type StagingSelectionItem = {
 	uri?: undefined;
 	language?: undefined;
 	state?: undefined;
+} | {
+	// a terminal attached with the terminal button or by dragging it onto the chat input: what it showed then goes into the message as text
+	type: 'Terminal';
+	id: string;
+	name: string; // the terminal's title
+	source: 'selection' | 'output'; // its selection when it had one, else its recent output
+	text: string;
+	uri?: undefined;
+	language?: undefined;
+	state?: undefined;
 }
 
 // the image types every vision-capable provider accepts (Anthropic, OpenAI, Gemini)

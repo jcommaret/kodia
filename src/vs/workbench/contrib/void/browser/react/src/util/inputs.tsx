@@ -19,7 +19,8 @@ import { URI } from '../../../../../../../base/common/uri.js';
 import { getBasename } from '../sidebar-tsx/chatPaths.js';
 import { ChevronRight, File, Folder, LucideProps } from 'lucide-react';
 import { StagingSelectionItem } from '../../../../common/chatThreadServiceTypes.js';
-import { useAttachChatFiles } from './chatAttachments.js';
+import { useAttachChatFiles, useAttachTerminals } from './chatAttachments.js';
+import { TERMINALS_DRAG_TYPE, terminalResourcesOfDragData } from '../../../../common/terminalChatSelection.js';
 import { DiffEditorWidget } from '../../../../../../../editor/browser/widget/diffEditor/diffEditorWidget.js';
 import { extractSearchReplaceBlocks, ExtractedSearchReplaceBlock } from '../../../../common/helpers/extractCodeFromResult.js';
 import { detectLanguage } from '../../../../common/helpers/languageHelpers.js';
@@ -362,6 +363,7 @@ export const VoidInputBox2 = forwardRef<HTMLTextAreaElement, InputBox2Props>(fun
 	const languageService = accessor.get('ILanguageService')
 
 	const attachChatFiles = useAttachChatFiles()
+	const attachTerminals = useAttachTerminals()
 
 	const onPaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
 		if (!enableAttachments) return
@@ -370,17 +372,24 @@ export const VoidInputBox2 = forwardRef<HTMLTextAreaElement, InputBox2Props>(fun
 
 	const onDragOver = useCallback((e: React.DragEvent<HTMLTextAreaElement>) => {
 		if (!enableAttachments) return
-		// files from the OS only; the workbench's own drags (explorer, tabs) carry no file items
-		if (Array.from(e.dataTransfer.items).some(item => item.kind === 'file')) e.preventDefault() // allow the drop
+		// files from the OS, and terminal tabs; the workbench's other drags (explorer, editor tabs) carry no file items
+		if (Array.from(e.dataTransfer.items).some(item => item.kind === 'file')
+			|| Array.from(e.dataTransfer.types).some(type => type.toLowerCase() === TERMINALS_DRAG_TYPE)) e.preventDefault() // allow the drop
 	}, [enableAttachments])
 
 	const onDrop = useCallback((e: React.DragEvent<HTMLTextAreaElement>) => {
 		if (!enableAttachments) return
-		if (attachChatFiles(Array.from(e.dataTransfer.files))) {
+		const terminals = terminalResourcesOfDragData(e.dataTransfer.getData(TERMINALS_DRAG_TYPE))
+		if (terminals.length) {
+			e.preventDefault()
+			e.stopPropagation() // keep the workbench from also moving the terminals
+			attachTerminals(terminals)
+		}
+		else if (attachChatFiles(Array.from(e.dataTransfer.files))) {
 			e.preventDefault()
 			e.stopPropagation() // keep the workbench from also opening the file
 		}
-	}, [enableAttachments, attachChatFiles])
+	}, [enableAttachments, attachChatFiles, attachTerminals])
 
 	const textAreaRef = useRef<HTMLTextAreaElement | null>(null)
 	const selectedOptionRef = useRef<HTMLDivElement>(null);

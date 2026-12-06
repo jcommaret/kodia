@@ -84,6 +84,7 @@ import {
 	isChatReferenceVariableEntry,
 	isChatTranscriptContextVariableEntry,
 	isImageVariableEntry,
+	isTerminalOutputVariableEntry,
 	toChatTranscriptContextAttachmentMeta,
 	type IAgentFeedbackVariableEntry,
 	type IChatRequestChatReferenceVariableEntry,
@@ -91,6 +92,7 @@ import {
 	type IElementVariableEntry,
 	type IImageVariableEntry
 } from '../../../common/attachments/chatVariableEntries.js';
+import { TerminalOutputAttachmentDisplayKind, toTerminalOutputAttachmentMeta } from '../../../common/attachments/terminalOutputAttachment.js';
 import { coerceImageBuffer } from '../../../common/chatImageExtraction.js';
 import { ChatErrorLevel, ChatRequestQueueKind, ConfirmedReason, ElicitationState, IChatProgress, IChatQuestionAnswers, IChatService, IChatToolInvocation, IRemotePendingRequest, ToolConfirmKind, type IChatAutoModeResolutionPart, type IChatMcpAuthenticationRequired, type IChatMcpAuthenticationRequiredServer, type IChatMcpStartingServer, type IChatMultiSelectAnswer, type IChatPlanReviewResult, type IChatResponseErrorDetails, type IChatSingleSelectAnswer, type IChatTerminalToolInvocationData, type IChatToolInvocationSerialized } from '../../../common/chatService/chatService.js';
 import { isInConversationModelChoice } from '../../../common/modelSelection.js';
@@ -6866,6 +6868,10 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 		}
 		if (isChatTranscriptContextVariableEntry(v)) {
 			return this._toSimpleAttachment(v.name, v.value, toChatTranscriptContextAttachmentMeta(v), ChatTranscriptContextAttachmentDisplayKind, referenceRange);
+		}
+		if (isTerminalOutputVariableEntry(v)) {
+			// the text the terminal had when it was attached is what the model reads, so it is kept in the attachment, not read again
+			return this._toSimpleAttachment(v.name, v.value, toTerminalOutputAttachmentMeta(v), TerminalOutputAttachmentDisplayKind, referenceRange);
 		}
 		if (v.kind === 'string' && typeof v.value === 'string') {
 			return this._toSimpleAttachment(v.name, v.value, v._meta, undefined, referenceRange);

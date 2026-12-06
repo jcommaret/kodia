@@ -20,6 +20,8 @@ import { IThemeService, Themable } from '../../../../../platform/theme/common/th
 import { ISharedWebContentExtractorService } from '../../../../../platform/webContentExtractor/common/webContentExtractor.js';
 import { IExtensionService, isProposedApiEnabled } from '../../../../services/extensions/common/extensions.js';
 import { extractSCMHistoryItemDropData } from '../../../scm/browser/scmHistoryChatContext.js';
+import { TerminalDataTransfers } from '../../../terminal/browser/terminal.js';
+import { getTerminalResourcesFromDragEvent } from '../../../terminal/browser/terminalUri.js';
 import { IChatRequestVariableEntry } from '../../common/attachments/chatVariableEntries.js';
 import { isAgentHostTarget } from '../../common/chatSessionsService.js';
 import { getChatSessionType } from '../../common/model/chatUri.js';
@@ -39,7 +41,8 @@ enum ChatDragAndDropType {
 	HTML,
 	MARKER,
 	NOTEBOOK_CELL_OUTPUT,
-	SCM_HISTORY_ITEM
+	SCM_HISTORY_ITEM,
+	TERMINAL
 }
 
 const IMAGE_DATA_REGEX = /^data:image\/[a-z]+;base64,/;
@@ -208,6 +211,8 @@ export class ChatDragAndDrop extends Themable {
 			return ChatDragAndDropType.NOTEBOOK_CELL_OUTPUT;
 		} else if (containsDragType(e, CodeDataTransfers.SCM_HISTORY_ITEM)) {
 			return ChatDragAndDropType.SCM_HISTORY_ITEM;
+		} else if (containsDragType(e, TerminalDataTransfers.Terminals)) {
+			return ChatDragAndDropType.TERMINAL;
 		} else if (containsImageDragType(e)) {
 			return this.extensionService.extensions.some(ext => isProposedApiEnabled(ext, 'chatReferenceBinaryData')) ? ChatDragAndDropType.IMAGE : undefined;
 		} else if (containsDragType(e, 'text/html')) {
@@ -290,6 +295,7 @@ export class ChatDragAndDrop extends Themable {
 			case ChatDragAndDropType.HTML: return localize('url', 'URL');
 			case ChatDragAndDropType.NOTEBOOK_CELL_OUTPUT: return localize('notebookOutput', 'Output');
 			case ChatDragAndDropType.SCM_HISTORY_ITEM: return localize('scmHistoryItem', 'Change');
+			case ChatDragAndDropType.TERMINAL: return localize('terminal', 'Terminal');
 			case ChatDragAndDropType.CHAT_REFERENCE: return localize('chat', 'Chat');
 		}
 	}
@@ -315,6 +321,10 @@ export class ChatDragAndDrop extends Themable {
 			if (scmHistoryItemData) {
 				return this.chatAttachmentResolveService.resolveSourceControlHistoryItemAttachContext(scmHistoryItemData);
 			}
+		}
+
+		if (containsDragType(e, TerminalDataTransfers.Terminals)) {
+			return this.chatAttachmentResolveService.resolveTerminalAttachContext(getTerminalResourcesFromDragEvent(e) ?? []);
 		}
 
 		const markerData = extractMarkerDropData(e);

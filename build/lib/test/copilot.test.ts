@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { suite, test } from 'node:test';
-import { create } from 'tar';
+import { createSync } from 'tar';
 import { copilotPlatforms, ensureCopilotPlatformPackage, getCopilotExcludeFilter, getCopilotRuntimePrebuildFiles, getCopilotRuntimeVersion, getMxcExcludeFilter, prepareBuiltInCopilotRipgrepShim } from '../copilot.ts';
 
 /**
@@ -26,7 +26,7 @@ function createPinnedCopilotWin32Tarball(dir: string): { tarball: string; integr
 	fs.writeFileSync(path.join(packageRoot, 'prebuilds', 'win32-x64', 'runtime.node'), 'EXT-NATIVE-1.0.73');
 	fs.writeFileSync(path.join(packageRoot, 'tgrep', 'bin', 'win32-x64', 'tgrep.exe'), 'EXT-TGREP-1.0.73');
 	const tarball = path.join(stage, 'copilot-win32-x64.tgz');
-	create({ file: tarball, cwd: stage, gzip: true, sync: true }, ['package']);
+	createSync({ file: tarball, cwd: stage, gzip: true }, ['package']);
 	const integrity = 'sha512-' + createHash('sha512').update(fs.readFileSync(tarball)).digest('base64');
 	return { tarball, integrity };
 }
@@ -188,7 +188,7 @@ suite('copilot', () => {
 					fs.writeFileSync(path.join(packageRoot, 'prebuilds', 'darwin-x64', 'copilot-runtime'), '');
 					fs.writeFileSync(path.join(packageRoot, 'prebuilds', 'darwin-x64', 'runtime.node'), '');
 					const tarball = path.join(tempDir, 'copilot-sdk-darwin-x64.tgz');
-					create({ file: tarball, cwd: tempDir, gzip: true, sync: true }, ['package']);
+					createSync({ file: tarball, cwd: tempDir, gzip: true }, ['package']);
 					return tarball;
 				}
 			});
@@ -226,7 +226,7 @@ suite('copilot', () => {
 					fs.mkdirSync(packageRoot, { recursive: true });
 					fs.writeFileSync(path.join(packageRoot, 'package.json'), '{}');
 					const tarball = path.join(tempDir, 'copilot-sdk-darwin-x64.tgz');
-					create({ file: tarball, cwd: tempDir, gzip: true, sync: true }, ['package']);
+					createSync({ file: tarball, cwd: tempDir, gzip: true }, ['package']);
 					return tarball;
 				}
 			}), /is missing SDK runtime files/);

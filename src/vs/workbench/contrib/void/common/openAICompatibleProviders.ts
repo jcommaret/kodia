@@ -11,6 +11,7 @@ import { deepClone } from '../../../../base/common/objects.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
 import { dedupeProviderModels } from './localSingleModelProviders.js';
 import type { VoidSettingsState } from './voidSettingsService.js';
+import type { OpenAICompatiblePreset } from './openAICompatiblePresets.js';
 import { AddedOpenAICompatibleProviderName, builtinProviderNameOf, builtinProviderNames, defaultOpenAICompatibleTitle, defaultSettingsOfProvider, displayInfoOfProviderName, isAddedOpenAICompatibleProviderName, isOpenAICompatibleProviderName, providerNamesOf, ProviderName, SettingsOfProvider, VoidStatefulModelInfo } from './voidSettingsTypes.js';
 
 type ProviderSettingsState = Pick<VoidSettingsState, 'settingsOfProvider' | 'optionsOfModelSelection' | 'overridesOfModel'>;
@@ -27,23 +28,34 @@ export const newAddedOpenAICompatibleProviderName = (settingsOfProvider: Setting
 	}
 };
 
-/** "OpenAI-Compatible 2", or the next number no OpenAI-compatible provider is named with. */
-export const displayNameOfNewOpenAICompatibleProvider = (settingsOfProvider: SettingsOfProvider): string => {
+/**
+ * "OpenAI-Compatible 2", or the next number no OpenAI-compatible provider is named with. A preset's provider is named
+ * after the preset ("9router"), with a number when another provider has that name ("9router 2").
+ */
+export const displayNameOfNewOpenAICompatibleProvider = (settingsOfProvider: SettingsOfProvider, preset?: OpenAICompatiblePreset): string => {
 	const titles = new Set(providerNamesOf(settingsOfProvider)
 		.filter(isOpenAICompatibleProviderName)
 		.map(providerName => displayInfoOfProviderName(providerName, settingsOfProvider).title));
+	if (preset && !titles.has(preset.title)) {
+		return preset.title;
+	}
+	const title = preset?.title ?? defaultOpenAICompatibleTitle;
 	for (let n = 2; ; n++) {
-		const displayName = `${defaultOpenAICompatibleTitle} ${n}`;
+		const displayName = `${title} ${n}`;
 		if (!titles.has(displayName)) {
 			return displayName;
 		}
 	}
 };
 
-/** The settings with one more OpenAI-compatible provider, not set up yet. */
-export const settingsWithAddedOpenAICompatibleProvider = (settingsOfProvider: SettingsOfProvider, providerName: AddedOpenAICompatibleProviderName, displayName: string): SettingsOfProvider => ({
+/** The settings with one more OpenAI-compatible provider, not set up yet: a preset's has its base URL. */
+export const settingsWithAddedOpenAICompatibleProvider = (settingsOfProvider: SettingsOfProvider, providerName: AddedOpenAICompatibleProviderName, displayName: string, preset?: OpenAICompatiblePreset): SettingsOfProvider => ({
 	...settingsOfProvider,
-	[providerName]: { ...deepClone(defaultSettingsOfProvider.openAICompatible), displayName },
+	[providerName]: {
+		...deepClone(defaultSettingsOfProvider.openAICompatible),
+		displayName,
+		...preset ? { endpoint: preset.endpoint, preset: preset.id } : {},
+	},
 });
 
 /**

@@ -13,6 +13,7 @@ import { sendLLMMessage } from './llmMessage/sendLLMMessage.js'
 import { IMetricsService } from '../common/metricsService.js';
 import { sendLLMMessageToProviderImplementation } from './llmMessage/sendLLMMessage.impl.js';
 import { listProviderModels } from './llmMessage/listProviderModels.js';
+import { builtinProviderNameOf } from '../common/providerNames.js';
 
 // NODE IMPLEMENTATION - calls actual sendLLMMessage() and returns listeners to it
 
@@ -151,7 +152,12 @@ export class LLMMessageChannel implements IServerChannel {
 			onSuccess: (p) => { emitters.success.fire({ requestId, ...p }); },
 			onError: (p) => { emitters.error.fire({ requestId, ...p }); },
 		}
-		sendLLMMessageToProviderImplementation[providerName].list(mainThreadParams)
+		const list = sendLLMMessageToProviderImplementation[builtinProviderNameOf(providerName)].list
+		if (!list) {
+			mainThreadParams.onError({ error: `Kodia can't list the models of ${providerName}.` })
+			return
+		}
+		list(mainThreadParams)
 	}
 
 

@@ -13,6 +13,7 @@ import { IStorageService, StorageScope, StorageTarget } from '../../../../platfo
 import { IMetricsService } from './metricsService.js';
 import { defaultModelsOfProvider, defaultProviderSettings, getModelCapabilities, StoredModelOverrides, setDetectedModelOptions, VoidStaticModelInfo } from './modelCapabilities.js';
 import { displayNameOfNewOpenAICompatibleProvider, newAddedOpenAICompatibleProviderName, settingsOfProviderOfStoredState, settingsWithAddedOpenAICompatibleProvider, stateWithoutOpenAICompatibleProvider } from './openAICompatibleProviders.js';
+import { OpenAICompatiblePresetId, presetOfId } from './openAICompatiblePresets.js';
 import { DetectedModel } from './providerModels.js';
 import { instructionsFrameworkContentForKodia } from './instructionsFrameworks.js';
 import { VOID_SETTINGS_STORAGE_KEY } from './storageKeys.js';
@@ -87,7 +88,8 @@ export interface IVoidSettingsService {
 	deleteModel(providerName: ProviderName, modelName: string): boolean;
 
 	/** Kodia: adds an OpenAI-compatible provider, not set up yet, and returns its name. */
-	addOpenAICompatibleProvider(): Promise<AddedOpenAICompatibleProviderName>;
+	/** Kodia: adds an OpenAI-compatible provider, from a preset (9router...) or not */
+	addOpenAICompatibleProvider(presetId?: OpenAICompatiblePresetId): Promise<AddedOpenAICompatibleProviderName>;
 	/** Kodia: removes an OpenAI-compatible provider the user added; the first one, `openAICompatible`, is set back to its defaults. */
 	removeOpenAICompatibleProvider(providerName: 'openAICompatible' | AddedOpenAICompatibleProviderName): Promise<void>;
 
@@ -649,14 +651,15 @@ class VoidSettingsService extends Disposable implements IVoidSettingsService {
 		return true
 	}
 
-	addOpenAICompatibleProvider = async (): Promise<AddedOpenAICompatibleProviderName> => {
+	addOpenAICompatibleProvider = async (presetId?: OpenAICompatiblePresetId): Promise<AddedOpenAICompatibleProviderName> => {
 		const { settingsOfProvider } = this.state
+		const preset = presetOfId(presetId)
 		const providerName = newAddedOpenAICompatibleProviderName(settingsOfProvider)
-		const displayName = displayNameOfNewOpenAICompatibleProvider(settingsOfProvider)
-		this.state = _validatedModelState({ ...this.state, settingsOfProvider: settingsWithAddedOpenAICompatibleProvider(settingsOfProvider, providerName, displayName) })
+		const displayName = displayNameOfNewOpenAICompatibleProvider(settingsOfProvider, preset)
+		this.state = _validatedModelState({ ...this.state, settingsOfProvider: settingsWithAddedOpenAICompatibleProvider(settingsOfProvider, providerName, displayName, preset) })
 		await this._storeState()
 		this._onDidChangeState.fire()
-		this._metricsService.capture('Add OpenAI-Compatible Provider', {})
+		this._metricsService.capture('Add OpenAI-Compatible Provider', { preset: preset?.id })
 		return providerName
 	}
 

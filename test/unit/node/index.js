@@ -12,7 +12,7 @@ import * as assert from 'assert';
 import Mocha from 'mocha';
 import * as path from 'path';
 import * as fs from 'fs';
-import glob from 'glob';
+import { glob } from 'glob';
 import minimatch from 'minimatch';
 import minimist from 'minimist';
 import * as module from 'module';
@@ -184,7 +184,7 @@ function main() {
 				loadModules(modulesToLoad).then(() => cb(null), cb);
 			};
 
-			glob(args.runGlob, { cwd: src }, function(err, files) { doRun(files); });
+			glob(args.runGlob, { cwd: src, posix: true }).then(files => doRun(files.sort()), cb);
 		};
 	} else if (args.run) {
 		const tests = (typeof args.run === 'string') ? [args.run] : args.run;
@@ -198,7 +198,8 @@ function main() {
 		};
 	} else {
 		loadFunc = (cb) => {
-			glob(TEST_GLOB, { cwd: src }, function(err, files) {
+			glob(TEST_GLOB, { cwd: src, posix: true }).then(files => {
+				files.sort();
 				/** @type {string[]} */
 				const modules = [];
 				for (const file of files) {
@@ -207,7 +208,7 @@ function main() {
 					}
 				}
 				loadModules(modules).then(() => cb(null), cb);
-			});
+			}, cb);
 		};
 	}
 

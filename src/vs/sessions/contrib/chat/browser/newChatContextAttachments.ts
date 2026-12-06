@@ -36,6 +36,10 @@ import { Schemas } from '../../../../base/common/network.js';
 import { asCssVariable } from '../../../../platform/theme/common/colorUtils.js';
 import { DEFAULT_LABELS_CONTAINER, ResourceLabels } from '../../../../workbench/browser/labels.js';
 
+import { terminalOutputAttachmentOf } from '../../../../workbench/contrib/chat/common/attachments/terminalOutputAttachment.js';
+import { ITerminalService } from '../../../../workbench/contrib/terminal/browser/terminal.js';
+import { terminalChatContextSourceOf } from '../../../../workbench/contrib/terminal/browser/terminalChatContextSource.js';
+import { terminalContextPreviewOf } from '../../../../workbench/contrib/terminal/common/terminalChatContext.js';
 import { IChatRequestVariableEntry, isAgentHostCompletionVariableEntry, isPastedTextArtifact, isStringVariableEntry, OmittedState, resolveChatContextIcon } from '../../../../workbench/contrib/chat/common/attachments/chatVariableEntries.js';
 import { isLocation } from '../../../../editor/common/languages.js';
 import { resizeImage } from '../../../../workbench/contrib/chat/browser/chatImageUtils.js';
@@ -69,6 +73,7 @@ type IContextQuickPickItem = IQuickPickItem & { readonly contextAction?: IWorksp
  * Supports:
  * - File picker via quick access ("Files and Open Folders...")
  * - Image from Clipboard
+ * - Terminals (their selection, or their recent output)
  * - Drag and drop files
  * - Paste images from clipboard (Ctrl/Cmd+V)
  */
@@ -110,6 +115,7 @@ export class NewChatContextAttachments extends Disposable implements INewChatAtt
 		@ILanguageService private readonly languageService: ILanguageService,
 		@IChatImageCarouselService private readonly chatImageCarouselService: IChatImageCarouselService,
 		@IThemeService private readonly themeService: IThemeService,
+		@ITerminalService private readonly terminalService: ITerminalService,
 	) {
 		super();
 		this._resourceLabels = this._register(this.instantiationService.createInstance(ResourceLabels, DEFAULT_LABELS_CONTAINER));
@@ -340,6 +346,8 @@ export class NewChatContextAttachments extends Disposable implements INewChatAtt
 					await this._handleFileDialog();
 				} else if (selected.id === 'sessions.imageFromClipboard') {
 					await this._handleClipboardImage();
+				} else if (selected.id === 'sessions.terminals') {
+					await this._handleTerminals();
 				} else if (selected.id) {
 					await this._attachFileUri(URI.parse(selected.id), selected.label);
 				}
@@ -373,6 +381,11 @@ export class NewChatContextAttachments extends Disposable implements INewChatAtt
 				label: localize('imageFromClipboard', "Image from Clipboard"),
 				iconClass: ThemeIcon.asClassName(Codicon.fileMedia),
 				id: 'sessions.imageFromClipboard',
+			},
+			{
+				label: localize('terminals', "Terminals..."),
+				iconClass: ThemeIcon.asClassName(Codicon.terminal),
+				id: 'sessions.terminals',
 			},
 			...(remainingContextActions.length > 0 ? [{ type: 'separator' as const }] : []),
 			...remainingContextActions.map(toPick),
@@ -529,6 +542,32 @@ export class NewChatContextAttachments extends Disposable implements INewChatAtt
 				name,
 				omittedState,
 			});
+		}
+	}
+
+	// the open terminals that have a selection or some output, to pick from: each is attached as it is now
+	private async _handleTerminals(): Promise<void> {
+		const picks: (IQuickPickItem & { readonly attachment: IChatRequestVariableEntry })[] = [];
+		for (const instance of this.terminalService.instances) {
+			const source = instance.isDisposed ? undefined : terminalChatContextSourceOf(instance);
+			const attachment = source ? terminalOutputAttachmentOf(source) : undefined;
+			if (source && attachment) {
+				picks.push({
+					label: instance.title,
+					iconClass: ThemeIcon.asClassName(Codicon.terminal),
+					description: attachment.source === 'selection' ? localize('terminalSelection', "selection") : localize('terminalOutput', "recent output"),
+					// terminals often share their title: what is in them tells them apart
+					detail: terminalContextPreviewOf(source),
+					attachment,
+				});
+			}
+		}
+		const selected = await this.quickInputService.pick(picks, {
+			canPickMany: true,
+			placeHolder: picks.length ? localize('pickTerminals', "Select the terminals to attach") : localize('noTerminals', "No terminal has a selection or output to attach"),
+		});
+		if (selected?.length) {
+			this._addAttachments(...selected.map(pick => pick.attachment));
 		}
 	}
 

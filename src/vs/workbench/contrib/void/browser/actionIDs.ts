@@ -5,6 +5,9 @@ export const VOID_CTRL_L_ACTION_ID = 'void.ctrlLAction'
 
 export const VOID_CTRL_K_ACTION_ID = 'void.ctrlKAction'
 
+// attaches terminals to the chat message being written: with a list of terminal resources (a drop), or after asking which ones
+export const VOID_ATTACH_TERMINAL_ACTION_ID = 'void.attachTerminalToChat'
+
 export const VOID_ACCEPT_DIFF_ACTION_ID = 'void.acceptDiff'
 
 export const VOID_REJECT_DIFF_ACTION_ID = 'void.rejectDiff'

@@ -528,6 +528,16 @@ export interface ITerminalVariableEntry extends IBaseChatRequestVariableEntry {
 	readonly exitCode?: number;
 }
 
+/**
+ * A terminal attached to the chat (Add Context, or a drag of the terminal onto the input): what it had selected, or else its
+ * recent output, as it was when it was attached. The text is the entry's value, so the model gets what the user saw then.
+ */
+export interface ITerminalOutputVariableEntry extends IBaseChatRequestVariableEntry {
+	readonly kind: 'terminalOutput';
+	readonly value: string;
+	readonly source: 'selection' | 'output';
+}
+
 export interface IDebugVariableEntry extends IBaseChatRequestVariableEntry {
 	readonly kind: 'debugVariable';
 	readonly value: string;
@@ -734,7 +744,7 @@ export type IChatRequestVariableEntry = IGenericChatRequestVariableEntry | IChat
 	| IChatRequestToolEntry | IChatRequestToolSetEntry
 	| IChatRequestDirectoryEntry | IChatRequestFileEntry | INotebookOutputVariableEntry | IElementVariableEntry
 	| IPromptFileVariableEntry | IPromptTextVariableEntry
-	| ISCMHistoryItemVariableEntry | ISCMHistoryItemChangeVariableEntry | ISCMHistoryItemChangeRangeVariableEntry | ITerminalVariableEntry
+	| ISCMHistoryItemVariableEntry | ISCMHistoryItemChangeVariableEntry | ISCMHistoryItemChangeRangeVariableEntry | ITerminalVariableEntry | ITerminalOutputVariableEntry
 	| IChatRequestStringVariableEntry | IChatRequestWorkspaceVariableEntry | IDebugVariableEntry | IAgentFeedbackVariableEntry
 	| IChatRequestDebugEventsVariableEntry | IChatRequestSessionReferenceVariableEntry | IBrowserViewVariableEntry | IChatRequestChatReferenceVariableEntry
 	| IChatRequestTranscriptContextVariableEntry;
@@ -853,6 +863,22 @@ export function restoreChatTranscriptContextVariableEntry(label: string, value: 
 
 export function isTerminalVariableEntry(obj: IChatRequestVariableEntry): obj is ITerminalVariableEntry {
 	return obj.kind === 'terminalCommand';
+}
+
+export function isTerminalOutputVariableEntry(obj: IChatRequestVariableEntry): obj is ITerminalOutputVariableEntry {
+	return obj.kind === 'terminalOutput';
+}
+
+/** The attachment a terminal becomes. `name` is its label, in the chip and for the model: it says which terminal, and what was taken of it. */
+export function createTerminalOutputVariableEntry(terminal: { readonly name: string; readonly source: 'selection' | 'output'; readonly text: string }): ITerminalOutputVariableEntry {
+	return {
+		kind: 'terminalOutput',
+		id: `terminalOutput:${generateUuid()}`,
+		name: terminal.name,
+		icon: Codicon.terminal,
+		value: terminal.text,
+		source: terminal.source,
+	};
 }
 
 export function isDebugVariableEntry(obj: IChatRequestVariableEntry): obj is IDebugVariableEntry {

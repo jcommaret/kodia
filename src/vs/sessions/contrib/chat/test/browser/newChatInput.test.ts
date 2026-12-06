@@ -901,6 +901,7 @@ suite('NewChatInputWidget', () => {
 			'separator',
 			'Files...',
 			'Image from Clipboard',
+			'Terminals...',
 			'separator',
 			'Issue...',
 			'Pull Request...',

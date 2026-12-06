@@ -73,7 +73,7 @@ import { IChatContentReference } from '../../common/chatService/chatService.js';
 import { buildOpenSessionLinkForChatResource } from '../../../../../platform/agentHost/common/openSessionLink.js';
 import { coerceImageBuffer } from '../../common/chatImageExtraction.js';
 import { ChatConfiguration } from '../../common/constants.js';
-import { getImageAttachmentLimit, isPastedTextArtifact, IChatRequestPasteVariableEntry, IChatRequestVariableEntry, IBrowserViewVariableEntry, IChatRequestChatReferenceVariableEntry, IChatRequestTranscriptContextVariableEntry, IElementVariableEntry, INotebookOutputVariableEntry, IPromptFileVariableEntry, IPromptTextVariableEntry, ISCMHistoryItemVariableEntry, OmittedState, PromptFileVariableKind, ChatRequestToolReferenceEntry, ISCMHistoryItemChangeVariableEntry, ISCMHistoryItemChangeRangeVariableEntry, ITerminalVariableEntry, isStringVariableEntry, resolveChatContextIcon, ChatContextIconPath } from '../../common/attachments/chatVariableEntries.js';
+import { getImageAttachmentLimit, isPastedTextArtifact, IChatRequestPasteVariableEntry, IChatRequestVariableEntry, IBrowserViewVariableEntry, IChatRequestChatReferenceVariableEntry, IChatRequestTranscriptContextVariableEntry, IElementVariableEntry, INotebookOutputVariableEntry, IPromptFileVariableEntry, IPromptTextVariableEntry, ISCMHistoryItemVariableEntry, OmittedState, PromptFileVariableKind, ChatRequestToolReferenceEntry, ISCMHistoryItemChangeVariableEntry, ISCMHistoryItemChangeRangeVariableEntry, ITerminalVariableEntry, ITerminalOutputVariableEntry, isStringVariableEntry, resolveChatContextIcon, ChatContextIconPath } from '../../common/attachments/chatVariableEntries.js';
 import { ILanguageModelChatMetadataAndIdentifier, ILanguageModelsService, isAutoLanguageModel } from '../../common/languageModels.js';
 import { ILanguageModelToolsService, isToolSet } from '../../common/tools/languageModelToolsService.js';
 import { getCleanPromptName } from '../../common/promptSyntax/config/promptFileLocations.js';
@@ -485,6 +485,62 @@ function getHoverContent(ariaLabel: string, attachment: ITerminalVariableEntry):
 			content: hoverElement,
 		};
 	}
+}
+
+/** A terminal attached with what it showed: the pill says which, and its hover has the first lines of what was taken. */
+export class TerminalOutputAttachmentWidget extends AbstractChatAttachmentWidget {
+
+	constructor(
+		attachment: ITerminalOutputVariableEntry,
+		currentLanguageModel: ILanguageModelChatMetadataAndIdentifier | undefined,
+		options: { shouldFocusClearButton: boolean; supportsDeletion: boolean },
+		container: HTMLElement,
+		contextResourceLabels: ResourceLabels,
+		@ICommandService commandService: ICommandService,
+		@IOpenerService openerService: IOpenerService,
+		@IConfigurationService configurationService: IConfigurationService,
+		@IHoverService private readonly hoverService: IHoverService,
+	) {
+		super(attachment, options, container, contextResourceLabels, currentLanguageModel, commandService, openerService, configurationService);
+
+		const ariaLabel = attachment.source === 'selection'
+			? localize('chat.terminalSelection', "Terminal selection, {0}", attachment.name)
+			: localize('chat.terminalOutput', "Terminal output, {0}", attachment.name);
+		this.element.ariaLabel = this.appendDeletionHint(ariaLabel);
+
+		const terminalIconSpan = dom.$('span');
+		terminalIconSpan.classList.add(...ThemeIcon.asClassNameArray(Codicon.terminal));
+		this.element.appendChild(dom.$('div.chat-attached-context-pill', {}, terminalIconSpan));
+		this.element.appendChild(dom.$('span.chat-attached-context-custom-text', {}, attachment.name));
+
+		this._register(this.hoverService.setupDelayedHover(this.element, () => {
+			const hoverElement = dom.$('div.chat-attached-context-hover');
+			hoverElement.setAttribute('aria-label', ariaLabel);
+			const title = dom.$('div', {}, attachment.source === 'selection' ? localize('chat.terminalSelectionHoverTitle', "Selection:") : localize('chat.terminalOutputHoverTitle', "Recent output:"));
+			title.classList.add('attachment-additional-info');
+			const block = dom.$('pre.chat-terminal-command-output');
+			block.textContent = terminalOutputPreview(attachment.value);
+			hoverElement.append(title, block);
+			return { ...commonHoverOptions, content: hoverElement };
+		}, commonHoverLifecycleOptions));
+	}
+}
+
+/** The first lines of what a terminal attachment carries, for its hover: the lines are cut, the empty ones left out. */
+export function terminalOutputPreview(text: string): string {
+	const preview: string[] = [];
+	for (const line of text.split('\n')) {
+		if (preview.length >= TerminalConstants.MaxAttachmentOutputLineCount) {
+			preview.push('...');
+			break;
+		}
+		const trimmed = line.trim();
+		if (trimmed.length === 0) {
+			continue;
+		}
+		preview.push(trimmed.length > TerminalConstants.MaxAttachmentOutputLineLength ? `${trimmed.slice(0, TerminalConstants.MaxAttachmentOutputLineLength)}...` : trimmed);
+	}
+	return preview.join('\n');
 }
 
 export class ImageAttachmentWidget extends AbstractChatAttachmentWidget {

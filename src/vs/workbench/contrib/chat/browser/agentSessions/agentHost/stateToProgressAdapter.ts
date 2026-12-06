@@ -51,6 +51,7 @@ import { ChatQuestionCarouselData } from '../../../common/model/chatProgressType
 import { type ChatRequestSource, type IChatRequestVariableData } from '../../../common/model/chatModel.js';
 import { ChatRequestOriginKind, type IChatRequestOrigin } from '../../../common/chatRequestOrigin.js';
 import { AgentHostCompletionReferenceKind, restoreChatTranscriptContextVariableEntry, restorePasteVariableEntryFromAttachment, toAgentHostCompletionVariableEntryFromMetadata, type IAgentFeedbackVariableEntry, type IChatRequestVariableEntry, type IElementVariableEntry } from '../../../common/attachments/chatVariableEntries.js';
+import { restoreTerminalOutputVariableEntry, TerminalOutputAttachmentDisplayKind } from '../../../common/attachments/terminalOutputAttachment.js';
 import { type IToolConfirmationMessages, type IToolData, type IPreparedToolInvocation, type IToolResult, type IToolResultInputOutputDetails, ToolDataSource, ToolInvocationPresentation } from '../../../common/tools/languageModelToolsService.js';
 import { MCP } from '../../../../mcp/common/modelContextProtocol.js';
 import { basename, isEqual } from '../../../../../../base/common/resources.js';
@@ -1473,6 +1474,9 @@ function messageAttachmentToVariableEntry(attachment: MessageAttachment, connect
 		if (sessionReferenceEntry) {
 			return sessionReferenceEntry;
 		}
+	}
+	if (attachment.displayKind === TerminalOutputAttachmentDisplayKind && modelRepresentation !== undefined) {
+		return restoreTerminalOutputVariableEntry(attachment.label, modelRepresentation, attachment._meta);
 	}
 	const pasteEntry = restorePasteVariableEntryFromAttachment({
 		label: attachment.label,

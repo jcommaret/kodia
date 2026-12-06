@@ -31,6 +31,9 @@ import { imageToHash } from '../widget/input/editor/chatPasteProviders.js';
 import { resizeImage } from '../chatImageUtils.js';
 import { BrowserViewUri } from '../../../../../platform/browserView/common/browserViewUri.js';
 import { BrowserEditorInput } from '../../../browserView/common/browserEditorInput.js';
+import { ITerminalService } from '../../../terminal/browser/terminal.js';
+import { terminalChatContextSourceOf } from '../../../terminal/browser/terminalChatContextSource.js';
+import { terminalOutputAttachmentOf } from '../../common/attachments/terminalOutputAttachment.js';
 import { BrowserViewSharingState, IBrowserViewWorkbenchService } from '../../../browserView/common/browserView.js';
 
 export const IChatAttachmentResolveService = createDecorator<IChatAttachmentResolveService>('IChatAttachmentResolveService');
@@ -50,6 +53,8 @@ export interface IChatAttachmentResolveService {
 	resolveNotebookOutputAttachContext(data: NotebookCellOutputTransferData): IChatRequestVariableEntry[];
 	resolveSourceControlHistoryItemAttachContext(data: SCMHistoryItemTransferData[]): ISCMHistoryItemVariableEntry[];
 	resolveDirectoryImages(directoryUri: URI): Promise<IChatRequestVariableEntry[]>;
+	/** The attachments of the terminals a drag of terminal tabs carries (the terminals that are gone, or have nothing to give, are left out). */
+	resolveTerminalAttachContext(resources: URI[]): IChatRequestVariableEntry[];
 }
 
 export class ChatAttachmentResolveService implements IChatAttachmentResolveService {
@@ -61,6 +66,7 @@ export class ChatAttachmentResolveService implements IChatAttachmentResolveServi
 		@IExtensionService private extensionService: IExtensionService,
 		@IDialogService private dialogService: IDialogService,
 		@IBrowserViewWorkbenchService private browserViewService: IBrowserViewWorkbenchService,
+		@ITerminalService private terminalService: ITerminalService,
 	) { }
 
 	// --- EDITORS ---
@@ -288,6 +294,20 @@ export class ChatAttachmentResolveService implements IChatAttachmentResolveServi
 				name: symbol.name,
 			};
 		});
+	}
+
+	// --- TERMINALS ---
+
+	public resolveTerminalAttachContext(resources: URI[]): IChatRequestVariableEntry[] {
+		const attachments: IChatRequestVariableEntry[] = [];
+		for (const resource of resources) {
+			const instance = this.terminalService.getInstanceFromResource(resource);
+			const attachment = instance && !instance.isDisposed ? terminalOutputAttachmentOf(terminalChatContextSourceOf(instance)) : undefined;
+			if (attachment) {
+				attachments.push(attachment);
+			}
+		}
+		return attachments;
 	}
 
 	// --- NOTEBOOKS ---

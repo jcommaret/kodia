@@ -20,10 +20,10 @@ import { ICommandService } from '../../../../../../../platform/commands/common/c
 import { WarningBox } from '../void-settings-tsx/WarningBox.js';
 import { getModelCapabilities, getIsReasoningEnabledState, getUsageCost } from '../../../../common/modelCapabilities.js';
 import { estimateTokens } from '../../../../common/tokenizer.js';
-import { File, Check, FileIcon, Pencil, X, Folder, Text, Plus, FileText } from 'lucide-react';
+import { File, Check, FileIcon, Pencil, X, Folder, Text, Plus, FileText, Terminal } from 'lucide-react';
 import { ChatMessage, CheckpointEntry, StagingSelectionItem } from '../../../../common/chatThreadServiceTypes.js';
 import { dataURLOfChatImage } from '../util/chatImages.js';
-import { useAttachChatFiles } from '../util/chatAttachments.js';
+import { useAttachChatFiles, useAttachTerminals } from '../util/chatAttachments.js';
 import { ToolName } from '../../../../common/toolsServiceTypes.js';
 import { IconShell1, JumpToFileButton, StatusIndicator } from '../markdown/ApplyBlockHoverButtons.js';
 import { IsRunningType } from '../../../chatThreadService.js';
@@ -303,6 +303,22 @@ const AttachFilesButton = () => {
 	</>
 }
 
+// a button listing the open terminals: the ones picked go into the message as their selection or recent output
+const AttachTerminalButton = () => {
+	const attachTerminals = useAttachTerminals()
+	return <button
+		type='button'
+		className='flex items-center justify-center size-5 rounded-full text-void-fg-3 hover:text-void-fg-1 hover:bg-void-bg-2 transition-colors duration-150'
+		data-tooltip-id='void-tooltip'
+		data-tooltip-content='Attach terminals: their selection, or their recent output'
+		data-tooltip-place='top'
+		// the click stops here: the chat area would focus its input, and that takes the focus off the list of terminals this opens, which closes it
+		onClick={(e) => { e.stopPropagation(); attachTerminals() }}
+	>
+		<Terminal size={13} />
+	</button>
+}
+
 export const VoidChatArea: React.FC<VoidChatAreaProps> = ({
 	children,
 	onSubmit,
@@ -375,6 +391,7 @@ export const VoidChatArea: React.FC<VoidChatAreaProps> = ({
 
 						<div className='flex items-center flex-wrap gap-x-2 gap-y-1 text-nowrap '>
 							{enableAttachButton && <AttachFilesButton />}
+							{enableAttachButton && <AttachTerminalButton />}
 							{featureName === 'Chat' && <ChatModeDropdown className='text-xs text-void-fg-3 bg-void-bg-1 border border-void-border-2 rounded py-0.5 px-1' />}
 							<ModelDropdown featureName={featureName} className='text-xs text-void-fg-3 bg-void-bg-1 rounded' />
 						</div>
@@ -567,14 +584,14 @@ export const SelectedFiles = (
 				const thisKey = selection.type === 'CodeSelection' ? selection.type + selection.language + selection.range + selection.state.wasAddedAsCurrentFile + selection.uri.fsPath
 					: selection.type === 'File' ? selection.type + selection.language + selection.state.wasAddedAsCurrentFile + selection.uri.fsPath
 						: selection.type === 'Folder' ? selection.type + selection.language + selection.state + selection.uri.fsPath
-							: selection.type === 'Image' || selection.type === 'PDF' || selection.type === 'TextFile' ? selection.type + selection.id
+							: selection.type === 'Image' || selection.type === 'PDF' || selection.type === 'TextFile' || selection.type === 'Terminal' ? selection.type + selection.id
 								: i
 
 				// images show a thumbnail instead of an icon
 				const selectionIcon = selection.type === 'Image'
 					? <img src={dataURLOfChatImage(selection)} alt='' className='h-4 w-auto max-w-8 object-cover rounded-[2px]' />
 					: (() => {
-						const SelectionIcon = selection.type === 'File' || selection.type === 'TextFile' ? File : selection.type === 'PDF' ? FileText : selection.type === 'Folder' ? Folder : Text
+						const SelectionIcon = selection.type === 'File' || selection.type === 'TextFile' ? File : selection.type === 'PDF' ? FileText : selection.type === 'Folder' ? Folder : selection.type === 'Terminal' ? Terminal : Text
 						return <SelectionIcon size={10} />
 					})()
 
@@ -586,6 +603,7 @@ export const SelectedFiles = (
 					<span className="truncate overflow-hidden text-ellipsis"
 						data-tooltip-id='void-tooltip'
 						data-tooltip-content={selection.type === 'Image' || selection.type === 'TextFile' ? selection.name
+							: selection.type === 'Terminal' ? `${selection.name} (${selection.source === 'selection' ? 'selection' : 'recent output'})`
 							: selection.type === 'PDF' ? `${selection.name} (~${selection.pageCount} page${selection.pageCount === 1 ? '' : 's'})`
 								: getRelative(selection.uri, accessor)}
 						data-tooltip-place='top'
@@ -638,7 +656,7 @@ export const SelectedFiles = (
 							{selectionIcon}
 
 							{ // file name and range
-								selection.type === 'Image' || selection.type === 'PDF' || selection.type === 'TextFile' ? selection.name
+								selection.type === 'Image' || selection.type === 'PDF' || selection.type === 'TextFile' || selection.type === 'Terminal' ? selection.name
 									: getBasename(selection.uri.fsPath) + (selection.type === 'CodeSelection' ? ` (${selection.range[0]}-${selection.range[1]})` : '')
 							}
 

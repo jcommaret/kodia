@@ -35,6 +35,9 @@ import { ChatInstructionsPickerPick } from '../promptSyntax/attachInstructionsAc
 import { IChatSessionsService, isAgentHostTarget } from '../../common/chatSessionsService.js';
 import { getAgentSessionProviderIcon, AgentSessionProviders } from '../agentSessions/agentSessions.js';
 import { ITerminalService } from '../../../terminal/browser/terminal.js';
+import { terminalChatContextSourceOf } from '../../../terminal/browser/terminalChatContextSource.js';
+import { terminalContextPreviewOf } from '../../../terminal/common/terminalChatContext.js';
+import { terminalOutputAttachmentOf } from '../../common/attachments/terminalOutputAttachment.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { ITerminalCommand, TerminalCapability } from '../../../../../platform/terminal/common/capabilities/capabilities.js';
 import { getChatSessionType } from '../../common/model/chatUri.js';
@@ -106,6 +109,7 @@ export class ChatContextContributions extends Disposable implements IWorkbenchCo
 		this._store.add(contextPickService.registerChatContextItem(instantiationService.createInstance(ClipboardImageContextValuePick)));
 		this._store.add(contextPickService.registerChatContextItem(instantiationService.createInstance(ScreenshotContextValuePick)));
 		this._store.add(contextPickService.registerChatContextItem(instantiationService.createInstance(SessionReferenceContextPickerPick)));
+		this._store.add(contextPickService.registerChatContextItem(instantiationService.createInstance(TerminalOutputContextPickerPick)));
 		this._store.add(contextPickService.registerChatContextItem(instantiationService.createInstance(GitHubContextValuePick, 'issue')));
 		this._store.add(contextPickService.registerChatContextItem(instantiationService.createInstance(GitHubContextValuePick, 'pullRequest')));
 	}
@@ -459,6 +463,48 @@ class ScreenshotContextValuePick implements IChatContextValueItem {
 	async asAttachment(): Promise<IChatRequestVariableEntry | undefined> {
 		const blob = await this._hostService.getScreenshot();
 		return blob && convertBufferToScreenshotVariable(blob);
+	}
+}
+
+/** "Terminals...": the open terminals, each as what it has selected, or else its recent output. */
+class TerminalOutputContextPickerPick implements IChatContextPickerItem {
+
+	readonly type = 'pickerPick';
+	readonly icon = Codicon.terminal;
+	readonly label = localize('chatContext.terminals', 'Terminals...');
+	readonly ordinal = -350;
+
+	constructor(@ITerminalService private readonly _terminalService: ITerminalService) { }
+
+	isEnabled(widget: IChatWidget): boolean {
+		return !!widget.attachmentCapabilities.supportsTerminalAttachments && this._terminalService.instances.some(instance => !instance.isDisposed);
+	}
+
+	asPicker(): IChatContextPicker {
+		const picks: IChatContextPickerPickItem[] = [];
+		for (const instance of this._terminalService.instances) {
+			if (instance.isDisposed) {
+				continue;
+			}
+			const source = terminalChatContextSourceOf(instance);
+			const attachment = terminalOutputAttachmentOf(source);
+			if (!attachment) {
+				continue; // nothing selected, and nothing written yet
+			}
+			picks.push({
+				label: source.title,
+				iconClass: ThemeIcon.asClassName(Codicon.terminal),
+				description: attachment.source === 'selection' ? localize('chatContext.terminals.selection', 'selection') : localize('chatContext.terminals.output', 'recent output'),
+				// terminals often share their title: what is in them tells them apart
+				detail: terminalContextPreviewOf(source),
+				// read again when picked: the terminal may have written more since the list was shown
+				asAttachment: () => terminalOutputAttachmentOf(source) ?? 'noop',
+			});
+		}
+		return {
+			placeholder: picks.length ? localize('chatContext.terminals.placeholder', 'Select a terminal') : localize('chatContext.terminals.none', 'No terminal has a selection or output to attach'),
+			picks: Promise.resolve(picks),
+		};
 	}
 }
 

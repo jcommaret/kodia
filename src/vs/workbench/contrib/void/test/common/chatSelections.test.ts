@@ -29,6 +29,16 @@ suite('Kodia - chat attachments in the user message', () => {
 		assert.ok(content.includes('notes.md (attached file):\n```markdown\n# Title\nBody\n```'), content);
 	});
 
+	test('an attached terminal goes into the message as text, said to be its selection or its recent output', async () => {
+		const output: StagingSelectionItem = { type: 'Terminal', id: 'o', name: 'zsh', source: 'output', text: '$ npm test\nFAIL a.test.ts' };
+		const selection: StagingSelectionItem = { type: 'Terminal', id: 's', name: 'bash', source: 'selection', text: 'FAIL a.test.ts' };
+
+		const content = await chat_userMessageContent('Why does it fail?', [output, selection], services);
+		assert.ok(content.startsWith('Why does it fail?'));
+		assert.ok(content.includes('zsh (terminal recent output):\n```\n$ npm test\nFAIL a.test.ts\n```'), content);
+		assert.ok(content.includes('bash (terminal selection):\n```\nFAIL a.test.ts\n```'), content);
+	});
+
 	test('images and PDFs stay out of the text: they are sent as media blocks', async () => {
 		const content = await chat_userMessageContent('Describe', [image, pdf], services);
 		assert.strictEqual(content, 'Describe');

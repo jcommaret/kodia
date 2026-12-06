@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
-import { URI } from '../../../../../base/common/uri.js';
+import { URI, UriComponents } from '../../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { IFileService, IFileStatWithMetadata } from '../../../../../platform/files/common/files.js';
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
@@ -24,6 +24,7 @@ import { createFileStat } from '../../../../test/common/workbenchTestServices.js
 import { IChatRequestVariableEntry } from '../../common/attachments/chatVariableEntries.js';
 import { IAgentNetworkFilterService } from '../../../../../platform/networkFilter/common/networkFilterService.js';
 import { BrowserViewStorageScope } from '../../../../../platform/browserView/common/browserView.js';
+import { ITerminalInstance, ITerminalService } from '../../../terminal/browser/terminal.js';
 
 suite('ChatAttachmentResolveService', () => {
 	const testDisposables = ensureNoDisposablesAreLeakedInTestSuite();
@@ -73,6 +74,7 @@ suite('ChatAttachmentResolveService', () => {
 		instantiationService.stub(IExtensionService, {});
 		instantiationService.stub(IDialogService, {});
 		instantiationService.stub(IBrowserViewWorkbenchService, { getKnownBrowserViews: () => knownBrowserViews });
+		instantiationService.stub(ITerminalService, {});
 		instantiationService.stub(ITelemetryService, NullTelemetryService);
 		instantiationService.stub(IThemeService, new TestThemeService());
 		instantiationService.stub(IAgentNetworkFilterService, { isEnabled: () => false });
@@ -398,5 +400,71 @@ suite('ChatAttachmentResolveService - resolveBrowserViewAttachContext', () => {
 		assert.ok(resolved, 'resolve() should have been called');
 		assert.ok(result);
 		assert.strictEqual(result.kind, 'browserView');
+	});
+});
+
+suite('ChatAttachmentResolveService - resolveTerminalAttachContext', () => {
+	const testDisposables = ensureNoDisposablesAreLeakedInTestSuite();
+
+	let service: ChatAttachmentResolveService;
+	// the open terminals, by resource: what ITerminalService.getInstanceFromResource finds
+	let terminals: Map<string, ITerminalInstance>;
+
+	setup(() => {
+		const instantiationService = testDisposables.add(new TestInstantiationService());
+		terminals = new Map();
+		instantiationService.stub(IFileService, {});
+		instantiationService.stub(IEditorService, {});
+		instantiationService.stub(IExtensionService, {});
+		instantiationService.stub(IDialogService, {});
+		instantiationService.stub(IBrowserViewWorkbenchService, {});
+		instantiationService.stub(ITerminalService, { getInstanceFromResource: (resource: UriComponents | undefined) => resource ? terminals.get(URI.from(resource).toString()) : undefined });
+		service = instantiationService.createInstance(ChatAttachmentResolveService);
+	});
+
+	const terminalResource = (id: string) => URI.from({ scheme: 'vscode-terminal', path: `/${id}` });
+	const openTerminal = (id: string, title: string, newestFirst: string[], selection?: string, isDisposed = false) => {
+		const resource = terminalResource(id);
+		terminals.set(resource.toString(), { isDisposed, title, selection, xterm: { getBufferReverseIterator: () => newestFirst[Symbol.iterator]() } } as unknown as ITerminalInstance);
+		return resource;
+	};
+
+	test('a dropped terminal is attached with its recent output, as a removable entry', () => {
+		const resource = openTerminal('1', 'zsh', ['$ ', 'Tests: 1 failed', 'FAIL a.test.ts', '$ npm test']);
+
+		const [attachment, ...rest] = service.resolveTerminalAttachContext([resource]);
+		assert.strictEqual(rest.length, 0);
+		assert.strictEqual(attachment.kind, 'terminalOutput');
+		assert.strictEqual(attachment.name, 'Terminal: zsh');
+		assert.strictEqual(attachment.value, '$ npm test\nFAIL a.test.ts\nTests: 1 failed\n$');
+		assert.ok(attachment.id.startsWith('terminalOutput:'), 'an id of its own, for the attachment model to remove it by');
+	});
+
+	test('the selection of a terminal is attached rather than its output', () => {
+		const resource = openTerminal('1', 'bash', ['rest of the buffer'], 'FAIL a.test.ts');
+
+		const [attachment] = service.resolveTerminalAttachContext([resource]);
+		assert.strictEqual(attachment.kind, 'terminalOutput');
+		assert.strictEqual(attachment.name, 'Terminal selection: bash');
+		assert.strictEqual(attachment.value, 'FAIL a.test.ts');
+	});
+
+	test('several terminals are attached in the order they were dropped, and each is its own entry', () => {
+		const attachments = service.resolveTerminalAttachContext([
+			openTerminal('1', 'first', ['one']),
+			openTerminal('2', 'second', ['two']),
+		]);
+		assert.deepStrictEqual(attachments.map(a => [a.name, a.value]), [['Terminal: first', 'one'], ['Terminal: second', 'two']]);
+		assert.notStrictEqual(attachments[0].id, attachments[1].id);
+	});
+
+	test('a terminal that is gone, disposed or empty is left out', () => {
+		const attachments = service.resolveTerminalAttachContext([
+			terminalResource('unknown'),
+			openTerminal('2', 'disposed', ['output'], undefined, true),
+			openTerminal('3', 'empty', ['', '  ']),
+			openTerminal('4', 'kept', ['output']),
+		]);
+		assert.deepStrictEqual(attachments.map(a => a.name), ['Terminal: kept']);
 	});
 });

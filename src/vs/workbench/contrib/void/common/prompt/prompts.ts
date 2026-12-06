@@ -528,6 +528,9 @@ export const messageOfSelection = async (
 	else if (s.type === 'TextFile') {
 		return `${s.name} (attached file):\n${tripleTick[0]}${s.languageId}\n${s.text}\n${tripleTick[1]}`
 	}
+	else if (s.type === 'Terminal') {
+		return `${s.name} (terminal ${s.source === 'selection' ? 'selection' : 'recent output'}):\n${tripleTick[0]}\n${s.text}\n${tripleTick[1]}`
+	}
 	else
 		return ''
 

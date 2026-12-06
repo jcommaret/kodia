@@ -993,7 +993,7 @@
     ]
   },
   "dependencies": {
-    "vscode-languageclient": "^10.1.1",
+    "vscode-languageclient": "^12.0.0",
     "vscode-uri": "^3.2.0"
   },
   "devDependencies": {

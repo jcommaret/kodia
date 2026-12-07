@@ -1,8 +1,8 @@
 {
-  "url": "https://github.com/jcommaret/kodia/releases/download/1.141.0-2.7.7/KodiaUserSetup-arm64-1.141.0-2.7.7.exe",
-  "name": "1.141.0-2.7.7",
-  "version": "97c9285ab4713a8bada4d8559a84f389868cf435",
+  "url": "https://github.com/jcommaret/kodia/releases/download/1.141.0-2.8.0/KodiaUserSetup-arm64-1.141.0-2.8.0.exe",
+  "name": "1.141.0-2.8.0",
+  "version": "fc980550594d4103058086a1c75b0c603a506bca",
   "productVersion": "1.141.0.0",
-  "timestamp": 1795905610384,
-  "sha256hash": "3482db5eeb4e4c188875d9a6b60a657d91fdb5616c227754b914e24ca9575ede"
+  "timestamp": 1796602360894,
+  "sha256hash": "d001039c370fa617ac40620b12ed5e662962b0c81a6cc6d8efdb8d8907dbb0ad"
 }

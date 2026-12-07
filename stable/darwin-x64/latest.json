@@ -1,8 +1,8 @@
 {
-  "url": "https://github.com/jcommaret/kodia/releases/download/1.141.0-2.7.7/Kodia-darwin-x64-1.141.0-2.7.7.zip",
-  "name": "1.141.0-2.7.7",
-  "version": "97c9285ab4713a8bada4d8559a84f389868cf435",
+  "url": "https://github.com/jcommaret/kodia/releases/download/1.141.0-2.8.0/Kodia-darwin-x64-1.141.0-2.8.0.zip",
+  "name": "1.141.0-2.8.0",
+  "version": "fc980550594d4103058086a1c75b0c603a506bca",
   "productVersion": "1.141.0.0",
-  "timestamp": 1795905692417,
-  "sha256hash": "de28fd00db41bb9a54880a6c732a3becf748772b8cf23ee81baae786fa8bb932"
+  "timestamp": 1796602559316,
+  "sha256hash": "e65db53fc65b2db3057500237117d84b07e5189c0a10749b92ede4d38a9f2495"
 }

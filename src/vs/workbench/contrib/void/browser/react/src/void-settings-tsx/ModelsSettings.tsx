@@ -906,7 +906,6 @@ export const ModelsSection = () => {
 	return <SettingsSection title='Models' description='The models Kodia can use, from a provider with an API key or from a server running on your computer.'>
 		<SettingGroup title='Available models' description={`The models that are on appear in Kodia's model menus. A model can't be turned on until its provider is set up below.`}>
 			<ModelDump />
-			<AutoDetectLocalModelsToggle />
 		</SettingGroup>
 
 		<SettingGroup title='Cloud providers' description={`Add a provider's API key to use its models.`}>
@@ -914,6 +913,7 @@ export const ModelsSection = () => {
 		</SettingGroup>
 
 		<SettingGroup title='Local servers' description='Models running on your computer: free, and your code stays on your machine.'>
+			<AutoDetectLocalModelsToggle />
 			{localServers.map(server => <LocalServer key={server.id} server={server} />)}
 		</SettingGroup>
 	</SettingsSection>

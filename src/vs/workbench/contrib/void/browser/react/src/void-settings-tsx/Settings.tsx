@@ -24,7 +24,7 @@ const sections: { id: SectionId, label: string, Section: React.ComponentType, ke
 		id: 'models', label: 'Models', Section: ModelsSection, keywordsOfGroup: {
 			'Available models': ['model', 'menu', 'show', 'hide', 'add a model', 'custom model', 'detect', 'refresh', 'override'],
 			'Cloud providers': ['provider', 'api key', 'endpoint', 'prompt cache', 'claude', ...nonlocalProviderNames.map(p => displayInfoOfProviderName(p).title)],
-			'Local servers': ['local', 'server', 'endpoint', 'ollama', 'mlx', 'vllm', 'lm studio', 'private', 'offline', 'running'],
+			'Local servers': ['local', 'server', 'endpoint', 'ollama', 'mlx', 'vllm', 'lm studio', 'private', 'offline', 'running', 'detect', 'auto-detect'],
 		},
 	},
 	{

@@ -11,4 +11,5 @@ import '../common/voidSettingsService.js'
 import '../common/metricsService.js'
 import '../common/mlxService.js'
 import '../common/sendLLMMessageService.js'
+import '../common/refreshModelService.js' // which local servers run: the agent lists only their models
 import './kodiaAgentHostLmHandler.js'

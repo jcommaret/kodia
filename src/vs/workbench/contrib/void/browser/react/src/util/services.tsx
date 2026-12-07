@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { RefreshableProviderName } from '../../../../../../../workbench/contrib/void/common/voidSettingsTypes.js'
 import { DisposableStore, IDisposable } from '../../../../../../../base/common/lifecycle.js'
-import { VoidSettingsState } from '../../../../../../../workbench/contrib/void/common/voidSettingsService.js'
+import { LastAnswerOfProvider, VoidSettingsState } from '../../../../../../../workbench/contrib/void/common/voidSettingsService.js'
 import { ColorScheme } from '../../../../../../../platform/theme/common/theme.js'
 import { RefreshModelStateOfProvider } from '../../../../../../../workbench/contrib/void/common/refreshModelService.js'
 
@@ -77,6 +77,9 @@ const settingsStateListeners: Set<(s: VoidSettingsState) => void> = new Set()
 let refreshModelState: RefreshModelStateOfProvider
 const refreshModelStateListeners: Set<(s: RefreshModelStateOfProvider) => void> = new Set()
 const refreshModelProviderListeners: Set<(p: RefreshableProviderName, s: RefreshModelStateOfProvider) => void> = new Set()
+// a new object at each change, for React to see it
+let lastAnswerOfLocalServers: LastAnswerOfProvider
+const lastAnswerOfLocalServersListeners: Set<(s: LastAnswerOfProvider) => void> = new Set()
 
 let colorThemeState: ColorScheme
 const colorThemeStateListeners: Set<(s: ColorScheme) => void> = new Set()
@@ -137,9 +140,12 @@ export const _registerServices = (accessor: ServicesAccessor) => {
 	)
 
 	refreshModelState = refreshModelService.state
+	lastAnswerOfLocalServers = { ...refreshModelService.lastAnswerOf }
 	disposables.push(
 		refreshModelService.onDidChangeState((providerName) => {
 			refreshModelState = refreshModelService.state
+			lastAnswerOfLocalServers = { ...refreshModelService.lastAnswerOf }
+			lastAnswerOfLocalServersListeners.forEach(l => l(lastAnswerOfLocalServers))
 			refreshModelStateListeners.forEach(l => l(refreshModelState))
 			refreshModelProviderListeners.forEach(l => l(providerName, refreshModelState)) // no state
 		})
@@ -318,6 +324,18 @@ export const useRefreshModelState = () => {
 		ss(refreshModelState)
 		refreshModelStateListeners.add(ss)
 		return () => { refreshModelStateListeners.delete(ss) }
+	}, [ss])
+	return s
+}
+
+
+// what the last check of each local server found (see IRefreshModelService.lastAnswerOf)
+export const useLastAnswerOfLocalServers = () => {
+	const [s, ss] = useState(lastAnswerOfLocalServers)
+	useEffect(() => {
+		ss(lastAnswerOfLocalServers)
+		lastAnswerOfLocalServersListeners.add(ss)
+		return () => { lastAnswerOfLocalServersListeners.delete(ss) }
 	}, [ss])
 	return s
 }

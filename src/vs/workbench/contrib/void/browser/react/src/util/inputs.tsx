@@ -1232,6 +1232,7 @@ export const VoidCustomDropdownBox = <T extends NonNullable<any>>({
 	matchInputWidth = false,
 	gapPx = 0,
 	offsetPx = -6,
+	footer,
 }: {
 	options: T[];
 	selectedOption: T | undefined;
@@ -1246,6 +1247,7 @@ export const VoidCustomDropdownBox = <T extends NonNullable<any>>({
 	matchInputWidth?: boolean;
 	gapPx?: number;
 	offsetPx?: number;
+	footer?: React.ReactNode; // Kodia: a note under the options
 }) => {
 	const [isOpen, setIsOpen] = useState(false);
 	const measureRef = useRef<HTMLDivElement>(null);
@@ -1354,6 +1356,8 @@ export const VoidCustomDropdownBox = <T extends NonNullable<any>>({
 						</div>
 					)
 				})}
+				{/* the footer wraps at the width of the options, 15rem at least */}
+				{footer && <div className='w-60' />}
 			</div>
 
 			{/* Select Button */}
@@ -1440,6 +1444,7 @@ export const VoidCustomDropdownBox = <T extends NonNullable<any>>({
 							);
 						})}
 					</div>
+					{footer && <div className='mx-2 my-1 pt-1 border-t border-void-border-2 text-xs text-void-fg-3 whitespace-normal'>{footer}</div>}
 
 				</div>
 			)}

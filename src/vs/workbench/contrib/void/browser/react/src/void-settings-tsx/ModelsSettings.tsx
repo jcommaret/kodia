@@ -9,7 +9,7 @@ import { os } from '../../../../common/helpers/systemInfo.js'
 import { KODIA_REPO_URL } from '../../../../common/kodiaLinks.js'
 import ErrorBoundary from '../sidebar-tsx/ErrorBoundary.js'
 import { VoidButtonBgDarken, VoidCustomDropdownBox, VoidSimpleInputBox, VoidSwitch } from '../util/inputs.js'
-import { useAccessor, useRefreshModelListener, useRefreshModelState, useSettingsState } from '../util/services.js'
+import { useAccessor, useLastAnswerOfLocalServers, useRefreshModelListener, useRefreshModelState, useSettingsState } from '../util/services.js'
 import { X, RefreshCw, Loader2, Check, Asterisk, Plus, ChevronRight } from 'lucide-react'
 import { ChatMarkdownRender } from '../markdown/ChatMarkdownRender.js'
 import { WarningBox } from './WarningBox.js'
@@ -18,6 +18,8 @@ import { parseModelOverridesText, systemMessageOptions, toolFormatOptions } from
 import { isFreeOpenRouterModel } from '../../../../common/openRouterModels.js';
 import { AddButton, AddRowButton, AnimatedCheckmarkButton, ConfirmButton, GlobalSettingSwitch, SettingGroup, SettingsSection, SettingSwitch } from './SettingsControls.js'
 import { openAICompatiblePresets, OpenAICompatiblePresetId, presetOfId } from '../../../../common/openAICompatiblePresets.js'
+import { isNoLocalModelDetected, isUndetectedLocalProvider } from '../../../../common/voidSettingsService.js'
+import { localServersDetectedNote } from './ModelDropdown.js'
 
 const ButtonLeftTextRightOption = ({ text, leftButton }: { text: string, leftButton?: React.ReactNode }) => {
 
@@ -346,7 +348,12 @@ export const ModelDump = ({ filteredProviders }: { filteredProviders?: ProviderN
 	// Use either filtered providers or all providers (with the OpenAI-compatible ones the user added)
 	const providersToShow = filteredProviders || providerNamesOf(settingsState.settingsOfProvider);
 
+	// Kodia: as in the model menus, the models of the local servers Kodia doesn't find running are hidden
+	const lastAnswerOf = useLastAnswerOfLocalServers()
+	const { autoRefreshModels } = settingsState.globalSettings
+
 	for (let providerName of providersToShow) {
+		if (isUndetectedLocalProvider(providerName, autoRefreshModels, lastAnswerOf)) continue
 		const providerSettings = settingsState.settingsOfProvider[providerName]
 		// if (!providerSettings.enabled) continue
 		modelDump.push(...providerSettings.models.map(model => ({ ...model, providerName, providerEnabled: !!providerSettings._didFillInProviderSettings })))
@@ -484,6 +491,8 @@ export const ModelDump = ({ filteredProviders }: { filteredProviders?: ProviderN
 				</div>
 			</div></React.Fragment>
 		})}
+
+		{!filteredProviders && isNoLocalModelDetected(settingsState.settingsOfProvider, autoRefreshModels, lastAnswerOf) && <div className='py-1 px-3 text-sm text-void-fg-3'>{localServersDetectedNote}</div>}
 
 		{/* Add Model Section */}
 		{showCheckmark ? (

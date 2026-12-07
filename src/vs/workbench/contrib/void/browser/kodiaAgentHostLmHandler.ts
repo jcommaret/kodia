@@ -21,7 +21,8 @@ import { IMCPService } from '../common/mcpService.js';
 import { IMlxService } from '../common/mlxService.js';
 import { prepareSimpleLLMMessages } from '../common/prepareLLMMessages.js';
 import { ILLMMessageService } from '../common/sendLLMMessageService.js';
-import { IVoidSettingsService } from '../common/voidSettingsService.js';
+import { IRefreshModelService } from '../common/refreshModelService.js';
+import { IVoidSettingsService, shownModelOptionsOf } from '../common/voidSettingsService.js';
 import { displayInfoOfProviderName, ModelSelection, ProviderName, providerNamesOf } from '../common/voidSettingsTypes.js';
 
 /**
@@ -41,9 +42,11 @@ class KodiaAgentHostLmHandler extends Disposable implements IKodiaAgentHostLmHan
 		@IMlxService private readonly _mlxService: IMlxService,
 		@IMCPService private readonly _mcpService: IMCPService,
 		@IKodiaEditorToolsService private readonly _editorTools: IKodiaEditorToolsService,
+		@IRefreshModelService private readonly _refreshModelService: IRefreshModelService,
 	) {
 		super();
-		this.onDidChangeModels = this._voidSettingsService.onDidChangeState;
+		// a local server that starts or stops shows or hides its models
+		this.onDidChangeModels = Event.any(this._voidSettingsService.onDidChangeState, Event.map(this._refreshModelService.onDidChangeState, () => undefined));
 	}
 
 	// The tools of the user's MCP servers that are on: the window holds the servers, so it runs their tools for the agent.
@@ -107,9 +110,10 @@ class KodiaAgentHostLmHandler extends Disposable implements IKodiaAgentHostLmHan
 	async listModels(): Promise<IByokLmModelInfo[]> {
 		await this._voidSettingsService.waitForInitState;
 		// `_modelOptions` is every model switched on for a provider that is set up
-		// ("Show in Dropdown" in Kodia settings): Gemini, MLX, OpenRouter, and the rest.
-		const { _modelOptions, overridesOfModel, settingsOfProvider } = this._voidSettingsService.state;
-		return _modelOptions.map(({ name, selection: { providerName, modelName } }) => {
+		// ("Show in Dropdown" in Kodia settings): Gemini, MLX, OpenRouter, and the rest. As in
+		// Kodia's model menus, those of the local servers Kodia doesn't find running are hidden.
+		const { _modelOptions, overridesOfModel, settingsOfProvider, globalSettings } = this._voidSettingsService.state;
+		return shownModelOptionsOf(_modelOptions, globalSettings.autoRefreshModels, this._refreshModelService.lastAnswerOf).map(({ name, selection: { providerName, modelName } }) => {
 			const { contextWindow, supportsVision } = getModelCapabilities(providerName, modelName, overridesOfModel);
 			// an OpenAI-compatible provider the user added shows with the name they gave it
 			const providerTitle = displayInfoOfProviderName(providerName, settingsOfProvider).title;

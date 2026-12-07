@@ -3,7 +3,7 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE.txt for more information.
  *--------------------------------------------------------------------------------------*/
 
-import { IVoidSettingsService } from './voidSettingsService.js';
+import { IVoidSettingsService, LastAnswerOfProvider } from './voidSettingsService.js';
 import { ILLMMessageService } from './sendLLMMessageService.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable, IDisposable } from '../../../../base/common/lifecycle.js';
@@ -70,6 +70,8 @@ export interface IRefreshModelService {
 	startRefreshingModels: (providerName: RefreshableProviderName, options: { enableProviderOnSuccess: boolean, doNotFire: boolean }) => void;
 	onDidChangeState: Event<RefreshableProviderName>;
 	state: RefreshModelStateOfProvider;
+	// what the last check of each local server found; it changes only with the state, so onDidChangeState tells of it
+	readonly lastAnswerOf: LastAnswerOfProvider;
 }
 
 export const IRefreshModelService = createDecorator<IRefreshModelService>('RefreshModelService');
@@ -150,6 +152,8 @@ export class RefreshModelService extends Disposable implements IRefreshModelServ
 		mlx: { state: 'init', timeoutId: null },
 	}
 
+	readonly lastAnswerOf: LastAnswerOfProvider = { ollama: null, vLLM: null, lmStudio: null, mlx: null }
+
 
 	// Kodia: each refresh of a provider has a number. Only the answer to the latest one counts and polls again: an older
 	// one (a poll still in flight when the user clicks, or when MLX starts) neither overwrites newer models nor starts a
@@ -229,6 +233,7 @@ export class RefreshModelService extends Disposable implements IRefreshModelServ
 	// a click always shows its answer; a poll only when the answer changed (the server started or stopped), so the
 	// provider's status follows the server without the refresh button flashing every 5 seconds
 	private _finish(providerName: RefreshableProviderName, state: 'finished' | 'error', options: { doNotFire: boolean }) {
+		this.lastAnswerOf[providerName] = state
 		if (options.doNotFire && this.state[providerName].state === state) return
 		this._setRefreshState(providerName, state)
 	}

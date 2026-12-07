@@ -19,7 +19,7 @@ import { instructionsFrameworkContentForKodia } from './instructionsFrameworks.j
 import { VOID_SETTINGS_STORAGE_KEY } from './storageKeys.js';
 import { isMacintosh } from '../../../../base/common/platform.js';
 import { dedupeProviderModels, normalizeAutodetectedModelNamesForProvider } from './localSingleModelProviders.js';
-import { AddedOpenAICompatibleProviderName, builtinProviderNameOf, defaultSettingsOfProvider, displayInfoOfProviderName, FeatureName, ProviderName, ModelSelectionOfFeature, SettingsOfProvider, SettingName, providerNamesOf, ModelSelection, modelSelectionsEqual, featureNames, VoidStatefulModelInfo, GlobalSettings, GlobalSettingName, defaultGlobalSettings, ModelSelectionOptions, OptionsOfModelSelection, ChatMode, OverridesOfModel, defaultOverridesOfModel, MCPUserStateOfName as MCPUserStateOfName, MCPUserState } from './voidSettingsTypes.js';
+import { AddedOpenAICompatibleProviderName, builtinProviderNameOf, defaultSettingsOfProvider, displayInfoOfProviderName, FeatureName, ProviderName, ModelSelectionOfFeature, SettingsOfProvider, SettingName, providerNamesOf, ModelSelection, modelSelectionsEqual, featureNames, VoidStatefulModelInfo, GlobalSettings, GlobalSettingName, defaultGlobalSettings, ModelSelectionOptions, OptionsOfModelSelection, ChatMode, OverridesOfModel, defaultOverridesOfModel, MCPUserStateOfName as MCPUserStateOfName, MCPUserState, RefreshableProviderName, refreshableProviderNames } from './voidSettingsTypes.js';
 
 
 // name is the name in the dropdown
@@ -194,6 +194,27 @@ export const modelOptionsOf = (settingsOfProvider: SettingsOfProvider): ModelOpt
 	}
 	return modelOptions
 }
+
+// Kodia: what the last check of each local server found (see IRefreshModelService): running ('finished'), not running
+// ('error'), or nothing yet
+export type LastAnswerOfProvider = Record<RefreshableProviderName, 'finished' | 'error' | null>
+
+// While Kodia detects local servers, the models of one show only while Kodia finds it running (and not before its first
+// answer). Detection off, Kodia doesn't check the servers: their models show as before.
+export const isUndetectedLocalProvider = (providerName: ProviderName, autoRefreshModels: boolean, lastAnswerOf: LastAnswerOfProvider): boolean =>
+	autoRefreshModels
+	&& (refreshableProviderNames as readonly ProviderName[]).includes(providerName)
+	&& lastAnswerOf[providerName as RefreshableProviderName] !== 'finished'
+
+// The models the model menus list. The selections stay as they are (they're checked against modelOptionsOf): a model
+// of a server that stopped stays selected, and is listed again once its server runs.
+export const shownModelOptionsOf = (modelOptions: readonly ModelOption[], autoRefreshModels: boolean, lastAnswerOf: LastAnswerOfProvider): ModelOption[] =>
+	modelOptions.filter(({ selection: { providerName } }) => !isUndetectedLocalProvider(providerName, autoRefreshModels, lastAnswerOf))
+
+// Whether the model menus say that Kodia detects local servers: while it does and finds no model on one (none running,
+// or none of those running has a model)
+export const isNoLocalModelDetected = (settingsOfProvider: SettingsOfProvider, autoRefreshModels: boolean, lastAnswerOf: LastAnswerOfProvider): boolean =>
+	autoRefreshModels && refreshableProviderNames.every(providerName => lastAnswerOf[providerName] !== 'finished' || settingsOfProvider[providerName].models.length === 0)
 
 const _validatedModelState = (state: Omit<VoidSettingsState, '_modelOptions'>): VoidSettingsState => {
 

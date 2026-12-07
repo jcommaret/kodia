@@ -300,12 +300,47 @@ const defaultModelOptions = {
 	reasoningCapabilities: false,
 } as const satisfies VoidStaticModelInfo
 
+// Kodia: the open-weight families local servers (Ollama, LM Studio, vLLM, MLX) and gateways serve, recognized from the
+// model's name by extensiveModelOptionsFallback below. Context windows are the model's own, as Ollama's library lists
+// them (https://ollama.com/library/<family>); a server that reports the window it loaded a model with wins over them.
+const qwen35Options = { // Qwen 3.5, 3.6 and 3.8: text and images, tools, thinking on by default — https://ollama.com/library/qwen3.8
+	supportsFIM: false,
+	specialToolFormat: 'openai-style',
+	supportsSystemMessage: 'system-role',
+	reasoningCapabilities: { supportsReasoning: true, canTurnOffReasoning: true, canIOReasoning: true, openSourceThinkTags: ['<think>', '</think>'] },
+	contextWindow: 262_144, reservedOutputTokenSpace: 32_768,
+} as const satisfies Partial<VoidStaticModelInfo>
+
+const llama31Options = { // Llama 3.1, 3.2 and 3.3: 128K, tools — https://ollama.com/library/llama3.1
+	supportsFIM: false,
+	specialToolFormat: 'openai-style',
+	supportsSystemMessage: 'system-role',
+	reasoningCapabilities: false,
+	contextWindow: 131_072, reservedOutputTokenSpace: 4_096,
+} as const satisfies Partial<VoidStaticModelInfo>
+
+const mistralSmall31Options = { // Mistral Small 3.1 and 3.2 (24B): 128K, text and images, tools, no reasoning — https://ollama.com/library/mistral-small3.2
+	supportsFIM: false,
+	specialToolFormat: 'openai-style',
+	supportsSystemMessage: 'system-role',
+	reasoningCapabilities: false,
+	contextWindow: 131_072, reservedOutputTokenSpace: 8_192,
+} as const satisfies Partial<VoidStaticModelInfo>
+
 const openSourceModelOptions_assumingOAICompat = {
-	'deepseekR1': {
+	'deepseekR1': { // DeepSeek-R1 and its distills (deepseek-r1:1.5b to 70b): 128K, tools as Ollama lists them — https://ollama.com/library/deepseek-r1
 		supportsFIM: false,
-		supportsSystemMessage: false,
+		specialToolFormat: 'openai-style',
+		supportsSystemMessage: 'system-role',
 		reasoningCapabilities: { supportsReasoning: true, canTurnOffReasoning: false, canIOReasoning: true, openSourceThinkTags: ['<think>', '</think>'] },
-		contextWindow: 32_000, reservedOutputTokenSpace: 4_096,
+		contextWindow: 131_072, reservedOutputTokenSpace: 8_192,
+	},
+	'gpt-oss': { // gpt-oss 20B and 120B: tools, reasoning effort low / medium (default) / high — https://ollama.com/library/gpt-oss
+		supportsFIM: false,
+		specialToolFormat: 'openai-style',
+		supportsSystemMessage: 'system-role',
+		reasoningCapabilities: { supportsReasoning: true, canTurnOffReasoning: false, canIOReasoning: false, reasoningSlider: { type: 'effort_slider', values: ['low', 'medium', 'high'], default: 'medium' } },
+		contextWindow: 131_072, reservedOutputTokenSpace: 32_768,
 	},
 	'deepseekCoderV3': {
 		supportsFIM: false,
@@ -332,6 +367,30 @@ const openSourceModelOptions_assumingOAICompat = {
 		reasoningCapabilities: false,
 		contextWindow: 256_000, reservedOutputTokenSpace: 8_192,
 	},
+	'devstral-small-2': { // Devstral Small 2 (24B): text and images, tools — https://ollama.com/library/devstral-small-2
+		supportsFIM: false,
+		specialToolFormat: 'openai-style',
+		supportsSystemMessage: 'system-role',
+		reasoningCapabilities: false,
+		contextWindow: 262_144, reservedOutputTokenSpace: 8_192,
+	},
+	// Mistral's open models as local servers name them; the API's names (mistral-small-latest...) are Mistral's own models below
+	'mistral-7b': { // Mistral 7B (Ollama's mistral): 32K, tools — https://ollama.com/library/mistral
+		supportsFIM: false,
+		specialToolFormat: 'openai-style',
+		supportsSystemMessage: 'system-role',
+		reasoningCapabilities: false,
+		contextWindow: 32_768, reservedOutputTokenSpace: 4_096,
+	},
+	'mistral-nemo': { // Mistral NeMo 12B: 128K, tools — https://ollama.com/library/mistral-nemo
+		supportsFIM: false,
+		specialToolFormat: 'openai-style',
+		supportsSystemMessage: 'system-role',
+		reasoningCapabilities: false,
+		contextWindow: 131_072, reservedOutputTokenSpace: 4_096,
+	},
+	'mistral-small3.1': mistralSmall31Options,
+	'mistral-small3.2': mistralSmall31Options,
 	'openhands-lm-32b': { // https://www.all-hands.dev/blog/introducing-openhands-lm-32b----a-strong-open-coding-agent-model
 		supportsFIM: false,
 		supportsSystemMessage: 'system-role',
@@ -339,19 +398,54 @@ const openSourceModelOptions_assumingOAICompat = {
 		contextWindow: 128_000, reservedOutputTokenSpace: 4_096
 	},
 
-	// really only phi4-reasoning supports reasoning... simpler to combine them though
-	'phi4': {
-		supportsFIM: false,
-		supportsSystemMessage: 'system-role',
-		reasoningCapabilities: { supportsReasoning: true, canTurnOffReasoning: true, canIOReasoning: true, openSourceThinkTags: ['<think>', '</think>'] },
-		contextWindow: 16_000, reservedOutputTokenSpace: 4_096,
-	},
-
-	'gemma': { // https://news.ycombinator.com/item?id=43451406
+	// phi
+	'phi4': { // Phi-4 14B: 16K, no tools, no reasoning — https://ollama.com/library/phi4
 		supportsFIM: false,
 		supportsSystemMessage: 'system-role',
 		reasoningCapabilities: false,
-		contextWindow: 32_000, reservedOutputTokenSpace: 4_096,
+		contextWindow: 16_384, reservedOutputTokenSpace: 4_096,
+	},
+	'phi4-mini': { // Phi-4-mini 3.8B: 128K, tools — https://ollama.com/library/phi4-mini
+		supportsFIM: false,
+		specialToolFormat: 'openai-style',
+		supportsSystemMessage: 'system-role',
+		reasoningCapabilities: false,
+		contextWindow: 131_072, reservedOutputTokenSpace: 4_096,
+	},
+	'phi4-reasoning': { // Phi-4-reasoning 14B: 32K, always thinks — https://ollama.com/library/phi4-reasoning
+		supportsFIM: false,
+		supportsSystemMessage: 'system-role',
+		reasoningCapabilities: { supportsReasoning: true, canTurnOffReasoning: false, canIOReasoning: true, openSourceThinkTags: ['<think>', '</think>'] },
+		contextWindow: 32_768, reservedOutputTokenSpace: 8_192,
+	},
+
+	// gemma
+	'gemma': { // Gemma 1 and 2: 8K — https://ollama.com/library/gemma2
+		supportsFIM: false,
+		supportsSystemMessage: 'system-role',
+		reasoningCapabilities: false,
+		contextWindow: 8_192, reservedOutputTokenSpace: 4_096,
+	},
+	'gemma3': { // Gemma 3: 128K (32K for 1B and 270M), no tools — https://ollama.com/library/gemma3
+		supportsFIM: false,
+		supportsSystemMessage: 'system-role',
+		reasoningCapabilities: false,
+		contextWindow: 131_072, reservedOutputTokenSpace: 8_192,
+	},
+	'gemma3n': { // Gemma 3n (E2B, E4B): 32K — https://ollama.com/library/gemma3n
+		supportsFIM: false,
+		supportsSystemMessage: 'system-role',
+		reasoningCapabilities: false,
+		contextWindow: 32_768, reservedOutputTokenSpace: 4_096,
+	},
+	// Gemma 4: text and images, tools; 128K for E2B and E4B, 256K from 12B up. Its thinking mode is the server's to
+	// switch (Ollama renders Gemma 4's own control tokens), so Kodia offers no reasoning toggle for it
+	'gemma4': { // https://ollama.com/library/gemma4
+		supportsFIM: false,
+		specialToolFormat: 'openai-style',
+		supportsSystemMessage: 'system-role',
+		reasoningCapabilities: false,
+		contextWindow: 131_072, reservedOutputTokenSpace: 8_192,
 	},
 	// llama 4 https://ai.meta.com/blog/llama-4-multimodal-intelligence/
 	'llama4-scout': {
@@ -370,48 +464,61 @@ const openSourceModelOptions_assumingOAICompat = {
 	},
 
 	// llama 3
-	'llama3': {
+	'llama3': { // Llama 3 (8B, 70B): 8K, no tools — https://ollama.com/library/llama3
 		supportsFIM: false,
 		supportsSystemMessage: 'system-role',
 		reasoningCapabilities: false,
-		contextWindow: 32_000, reservedOutputTokenSpace: 4_096,
+		contextWindow: 8_192, reservedOutputTokenSpace: 4_096,
 	},
-	'llama3.1': {
-		supportsFIM: false,
-		supportsSystemMessage: 'system-role',
-		reasoningCapabilities: false,
-		contextWindow: 32_000, reservedOutputTokenSpace: 4_096,
-	},
-	'llama3.2': {
-		supportsFIM: false,
-		supportsSystemMessage: 'system-role',
-		reasoningCapabilities: false,
-		contextWindow: 32_000, reservedOutputTokenSpace: 4_096,
-	},
-	'llama3.3': {
-		supportsFIM: false,
-		supportsSystemMessage: 'system-role',
-		reasoningCapabilities: false,
-		contextWindow: 32_000, reservedOutputTokenSpace: 4_096,
-	},
+	'llama3.1': llama31Options,
+	'llama3.2': llama31Options,
+	'llama3.3': llama31Options,
 	// qwen
-	'qwen2.5coder': {
-		supportsFIM: true,
+	'qwen2.5': { // Qwen 2 and 2.5: 32K, tools — https://ollama.com/library/qwen2.5
+		supportsFIM: false,
+		specialToolFormat: 'openai-style',
 		supportsSystemMessage: 'system-role',
 		reasoningCapabilities: false,
-		contextWindow: 32_000, reservedOutputTokenSpace: 4_096,
+		contextWindow: 32_768, reservedOutputTokenSpace: 4_096,
 	},
+	'qwen2.5coder': { // fill-in-the-middle and tools — https://ollama.com/library/qwen2.5-coder
+		supportsFIM: true,
+		specialToolFormat: 'openai-style',
+		supportsSystemMessage: 'system-role',
+		reasoningCapabilities: false,
+		contextWindow: 32_768, reservedOutputTokenSpace: 4_096,
+	},
+	// Qwen3-Coder (30B, 480B) and Qwen3-Coder-Next: 256K, tools, no thinking. Ollama serves it with no fill-in-the-middle template, so no FIM
+	'qwen3-coder': { // https://ollama.com/library/qwen3-coder
+		supportsFIM: false,
+		specialToolFormat: 'openai-style',
+		supportsSystemMessage: 'system-role',
+		reasoningCapabilities: false,
+		contextWindow: 262_144, reservedOutputTokenSpace: 32_768,
+	},
+	'qwen3.5': qwen35Options,
+	'qwen3.6': qwen35Options,
+	'qwen3.8': qwen35Options,
 	'qwq': {
 		supportsFIM: false, // no FIM, yes reasoning
 		supportsSystemMessage: 'system-role',
 		reasoningCapabilities: { supportsReasoning: true, canTurnOffReasoning: false, canIOReasoning: true, openSourceThinkTags: ['<think>', '</think>'] },
 		contextWindow: 128_000, reservedOutputTokenSpace: 8_192,
 	},
-	'qwen3': {
+	'qwen3': { // Qwen3: 40K (256K for the 2507 4B and 30B), tools, thinking — https://ollama.com/library/qwen3
 		supportsFIM: false, // replaces QwQ
+		specialToolFormat: 'openai-style',
 		supportsSystemMessage: 'system-role',
 		reasoningCapabilities: { supportsReasoning: true, canTurnOffReasoning: true, canIOReasoning: true, openSourceThinkTags: ['<think>', '</think>'] },
-		contextWindow: 32_768, reservedOutputTokenSpace: 8_192,
+		contextWindow: 40_960, reservedOutputTokenSpace: 8_192,
+	},
+	// GLM 4.5 to 4.7, Air and Flash included (128K to 200K): tools, thinking — https://ollama.com/library/glm-4.7-flash
+	'glm-4.7': {
+		supportsFIM: false,
+		specialToolFormat: 'openai-style',
+		supportsSystemMessage: 'system-role',
+		reasoningCapabilities: { supportsReasoning: true, canTurnOffReasoning: true, canIOReasoning: true, openSourceThinkTags: ['<think>', '</think>'] },
+		contextWindow: 131_072, reservedOutputTokenSpace: 16_384,
 	},
 	// FIM only
 	'starcoder2': {
@@ -447,6 +554,8 @@ export const looksLikeVisionModel = (lower: string): boolean => {
 	if (/claude|gemini|grok-?[4-9]|gpt-?(4o|4\.1|[5-9])/.test(lower)) return true
 	if (/vision|llava|moondream|minicpm-v|internvl|pixtral|llama-?4|scout|maverick/.test(lower)) return true
 	if (/vl(?=$|[-_.:\d])/.test(lower)) return true // qwen2.5vl, qwen3-vl, kimi-vl
+	if (/qwen-?3\.[5-9]/.test(lower)) return true // Qwen 3.5 and up read images at every size (qwen3-8b is Qwen3 8B, text-only)
+	if (/devstral-?small-?2/.test(lower)) return true
 	if (/glm-?\d+(\.\d+)?v/.test(lower)) return true // glm-4.5v
 	if (/gemma-?[34]/.test(lower)) return !/(^|[-_.:])(270m|1b)($|[-_.:])/.test(lower) // gemma3:1b and 270m are text-only
 	if (/mistral-small-?3\.[12]|mistral-(medium|large)-(3|4|2512|26)|ministral-3/.test(lower)) return true
@@ -534,28 +643,51 @@ const extensiveModelOptionsFallback: VoidStaticProviderInfo['modelOptionsFallbac
 	if (lower.includes('grok2') || lower.includes('grok-2') || lower.includes('grok-3') || lower.includes('grok3')) return toFallback(xAIModelOptions, 'grok-4.7')
 	if (lower.includes('grok')) return toFallback(xAIModelOptions, 'grok-4.7')
 
+	// DeepSeek-R1 and its distills, which local servers serve (deepseek-r1:8b, DeepSeek-R1-Distill-Qwen-7B), are not V4
+	if (lower.includes('deepseek') && /\br1\b/.test(lower)) return toFallback(openSourceModelOptions_assumingOAICompat, 'deepseekR1')
 	if (lower.includes('deepseek') && (lower.includes('v4-pro') || lower.includes('v4_pro'))) return toFallback(deepseekModelOptions, 'deepseek-v4-pro')
 	if (lower.includes('deepseek') && (lower.includes('v4-flash') || lower.includes('v4_flash') || lower.includes('v4.1') || lower.includes('flash'))) return toFallback(deepseekModelOptions, 'deepseek-flash')
 	if (lower.includes('deepseek')) return toFallback(deepseekModelOptions, 'deepseek-flash')
 
-	// most specific first — 'llama3.1'/'3.2'/'3.3' all contain 'llama3', so those must be checked before it
-	if (lower.includes('llama3.3')) return toFallback(openSourceModelOptions_assumingOAICompat, 'llama3.3')
-	if (lower.includes('llama3.2')) return toFallback(openSourceModelOptions_assumingOAICompat, 'llama3.2')
-	if (lower.includes('llama3.1')) return toFallback(openSourceModelOptions_assumingOAICompat, 'llama3.1')
-	if (lower.includes('llama3')) return toFallback(openSourceModelOptions_assumingOAICompat, 'llama3')
+	// gpt-oss before the GPT names below, which are OpenAI's API models
+	if (lower.includes('gpt-oss') || lower.includes('gpt_oss')) return toFallback(openSourceModelOptions_assumingOAICompat, 'gpt-oss')
+
+	// Ollama writes llama3.3, Hugging Face Llama-3.3: the most specific first, as llama3.x contains llama3
+	const llama3 = /llama-?3\.([123])/.exec(lower)
+	if (llama3) return toFallback(openSourceModelOptions_assumingOAICompat, `llama3.${llama3[1] as '1' | '2' | '3'}`)
+	if (/llama-?3/.test(lower)) return toFallback(openSourceModelOptions_assumingOAICompat, 'llama3')
 	if (lower.includes('maverick')) return toFallback(openSourceModelOptions_assumingOAICompat, 'llama4-maverick')
 	if (lower.includes('scout')) return toFallback(openSourceModelOptions_assumingOAICompat, 'llama4-scout')
 	if (lower.includes('llama')) return toFallback(openSourceModelOptions_assumingOAICompat, 'llama4-scout')
 
-	if (lower.includes('qwen') && lower.includes('2.5') && lower.includes('coder')) return toFallback(openSourceModelOptions_assumingOAICompat, 'qwen2.5coder')
+	if (lower.includes('qwen') && lower.includes('coder')) {
+		if (/qwen-?2(\.5)?/.test(lower)) return toFallback(openSourceModelOptions_assumingOAICompat, 'qwen2.5coder')
+		return toFallback(openSourceModelOptions_assumingOAICompat, 'qwen3-coder') // qwen3-coder, qwen3-coder-next
+	}
+	// a dot, not a dash: qwen3-8b is Qwen3 8B
+	const qwen35 = /qwen-?3\.([5-9])/.exec(lower)
+	if (qwen35) return toFallback(openSourceModelOptions_assumingOAICompat, qwen35[1] === '5' ? 'qwen3.5' : qwen35[1] === '6' ? 'qwen3.6' : 'qwen3.8')
+	if (/qwen-?2(\.5)?([^\d]|$)/.test(lower)) return toFallback(openSourceModelOptions_assumingOAICompat, 'qwen2.5')
 	if (lower.includes('qwen') && lower.includes('3')) return toFallback(openSourceModelOptions_assumingOAICompat, 'qwen3')
 	if (lower.includes('qwen')) return toFallback(openSourceModelOptions_assumingOAICompat, 'qwen3')
 	if (lower.includes('qwq')) { return toFallback(openSourceModelOptions_assumingOAICompat, 'qwq') }
-	if (lower.includes('phi4')) return toFallback(openSourceModelOptions_assumingOAICompat, 'phi4')
+	if (/phi-?4/.test(lower)) {
+		if (lower.includes('reasoning')) return toFallback(openSourceModelOptions_assumingOAICompat, 'phi4-reasoning')
+		if (lower.includes('mini')) return toFallback(openSourceModelOptions_assumingOAICompat, 'phi4-mini')
+		return toFallback(openSourceModelOptions_assumingOAICompat, 'phi4')
+	}
 
 	if (lower.includes('codestral')) return toFallback(openSourceModelOptions_assumingOAICompat, 'codestral')
+	if (/devstral-?small-?2/.test(lower)) return toFallback(openSourceModelOptions_assumingOAICompat, 'devstral-small-2')
 	if (lower.includes('devstral')) return toFallback(openSourceModelOptions_assumingOAICompat, 'devstral')
+	if (/glm-?4\.[5-9]/.test(lower)) return toFallback(openSourceModelOptions_assumingOAICompat, 'glm-4.7')
 	if (lower.includes('glm')) return toFallback(mistralModelOptions, 'zai-glm-5-3')
+
+	// Mistral's open models under the names local servers give them, before the API's mistral-small, -large...
+	if (lower.includes('mistral-nemo') || lower.includes('mistral_nemo')) return toFallback(openSourceModelOptions_assumingOAICompat, 'mistral-nemo')
+	const mistralSmall3 = /mistral-small-?3\.([12])/.exec(lower)
+	if (mistralSmall3) return toFallback(openSourceModelOptions_assumingOAICompat, mistralSmall3[1] === '1' ? 'mistral-small3.1' : 'mistral-small3.2')
+	if (/(^|\/)mistral(:|$)|mistral-7b/.test(lower)) return toFallback(openSourceModelOptions_assumingOAICompat, 'mistral-7b')
 
 	if (lower.includes('ministral')) return toFallback(mistralModelOptions, 'ministral-8b-latest')
 	if (lower.includes('mistral') && (lower.includes('large-4') || lower.includes('large-26'))) return toFallback(mistralModelOptions, 'mistral-large-4')
@@ -563,6 +695,9 @@ const extensiveModelOptionsFallback: VoidStaticProviderInfo['modelOptionsFallbac
 	if (lower.includes('mistral') && lower.includes('small')) return toFallback(mistralModelOptions, 'mistral-small-latest')
 	if (lower.includes('mistral')) return toFallback(mistralModelOptions, 'mistral-large-latest')
 
+	if (/gemma-?4/.test(lower)) return toFallback(openSourceModelOptions_assumingOAICompat, 'gemma4')
+	if (/gemma-?3n/.test(lower)) return toFallback(openSourceModelOptions_assumingOAICompat, 'gemma3n')
+	if (/gemma-?3/.test(lower)) return toFallback(openSourceModelOptions_assumingOAICompat, 'gemma3')
 	if (lower.includes('gemma')) return toFallback(openSourceModelOptions_assumingOAICompat, 'gemma')
 
 	if (lower.includes('starcoder2')) return toFallback(openSourceModelOptions_assumingOAICompat, 'starcoder2')

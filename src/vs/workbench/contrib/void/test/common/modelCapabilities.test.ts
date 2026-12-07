@@ -34,6 +34,55 @@ suite('Kodia - model capabilities', () => {
 		}
 	});
 
+	test('recognizes the open-weight families local servers serve, under Ollama\'s and Hugging Face\'s names', () => {
+		const cases: [ProviderName, string, string][] = [
+			['ollama', 'qwen3.8:27b', 'qwen3.8'],
+			['ollama', 'qwen3.6:35b', 'qwen3.6'],
+			['mlx', 'mlx-community/Qwen3.5-9B-4bit', 'qwen3.5'],
+			// a dash is Qwen3's size, not a version: Qwen3 8B
+			['lmStudio', 'qwen/qwen3-8b', 'qwen3'],
+			['ollama', 'qwen3-coder:30b', 'qwen3-coder'],
+			['ollama', 'qwen3-coder-next:latest', 'qwen3-coder'],
+			['ollama', 'qwen2.5-coder:7b-base', 'qwen2.5coder'],
+			// 32b holds a 3, which used to make Qwen 2.5 a thinking Qwen3
+			['ollama', 'qwen2.5:32b', 'qwen2.5'],
+			['ollama', 'gpt-oss:20b', 'gpt-oss'],
+			['lmStudio', 'openai/gpt-oss-120b', 'gpt-oss'],
+			// the R1 distills are not DeepSeek's V4 API models
+			['ollama', 'deepseek-r1:8b', 'deepseekR1'],
+			['vLLM', 'deepseek-ai/DeepSeek-R1-Distill-Qwen-7B', 'deepseekR1'],
+			['ollama', 'gemma4:e4b', 'gemma4'],
+			['lmStudio', 'google/gemma-3-12b', 'gemma3'],
+			['ollama', 'gemma3n:e2b', 'gemma3n'],
+			['ollama', 'gemma2:9b', 'gemma'],
+			['ollama', 'llama3.1:8b', 'llama3.1'],
+			['vLLM', 'meta-llama/Llama-3.3-70B-Instruct', 'llama3.3'],
+			['ollama', 'llama3:8b', 'llama3'],
+			['ollama', 'mistral:7b', 'mistral-7b'],
+			['ollama', 'mistral-nemo:12b', 'mistral-nemo'],
+			['ollama', 'mistral-small3.2:24b', 'mistral-small3.2'],
+			['ollama', 'devstral-small-2:24b', 'devstral-small-2'],
+			['ollama', 'phi4-mini:3.8b', 'phi4-mini'],
+			['ollama', 'phi4-reasoning:14b', 'phi4-reasoning'],
+			['lmStudio', 'microsoft/phi-4', 'phi4'],
+			['ollama', 'glm-4.7-flash:latest', 'glm-4.7'],
+		];
+		for (const [providerName, modelName, expected] of cases) {
+			const capabilities = getModelCapabilities(providerName, modelName, undefined);
+			assert.strictEqual(capabilities.recognizedModelName, expected, `${providerName}/${modelName}`);
+			assert.strictEqual(capabilities.modelName, modelName, `${providerName}/${modelName}: the request keeps the model's own name`);
+		}
+
+		// what used to go wrong with them
+		assert.strictEqual(getModelCapabilities('ollama', 'deepseek-r1:8b', undefined).contextWindow, 131_072, 'not V4 Flash\'s million tokens');
+		assert.strictEqual(getModelCapabilities('ollama', 'qwen2.5:32b', undefined).reasoningCapabilities, false);
+		const gptOss = getModelCapabilities('vLLM', 'openai/gpt-oss-20b', undefined).reasoningCapabilities;
+		assert.deepStrictEqual(gptOss && gptOss.reasoningSlider, { type: 'effort_slider', values: ['low', 'medium', 'high'], default: 'medium' });
+		// a local Mistral Small 3.2 has no reasoning, unlike Mistral's API Small 4
+		assert.strictEqual(getModelCapabilities('ollama', 'mistral-small3.2:24b', undefined).reasoningCapabilities, false);
+		assert.strictEqual(getModelCapabilities('ollama', 'qwen3.8:27b', undefined).specialToolFormat, 'openai-style');
+	});
+
 	test('every catalog model is recognized, with consistent prices and media flags', () => {
 		for (const [providerName, modelNames] of Object.entries(catalogModelsOfProvider) as [ProviderName, readonly string[]][]) {
 			for (const modelName of modelNames) {
@@ -113,12 +162,19 @@ suite('Kodia - model capabilities', () => {
 			['ollama', 'minicpm-v', true],
 			['ollama', 'moondream', true],
 			['ollama', 'mistral-small3.1', true],
+			['ollama', 'qwen3.8:27b', true],
+			['mlx', 'mlx-community/Qwen3.5-0.8B-4bit', true],
+			['ollama', 'gemma4:e2b', true],
+			['ollama', 'devstral-small-2:24b', true],
 			['lmStudio', 'google/gemma-3-12b', true],
 			['vLLM', 'Qwen/Qwen2.5-VL-7B-Instruct', true],
 			// text-only models of families that also have vision models
 			['ollama', 'gemma3:1b', false],
 			['ollama', 'gemma3:270m', false],
 			['ollama', 'mistral:7b', false],
+			['lmStudio', 'qwen/qwen3-8b', false],
+			['ollama', 'qwen3-coder:30b', false],
+			['ollama', 'gpt-oss:20b', false],
 			['ollama', 'deepseek-r1:14b', false],
 			['ollama', 'llama3.1:8b', false],
 			['vLLM', 'meta-llama/Llama-3.3-70B-Instruct', false],

@@ -460,26 +460,30 @@ export class WorkspaceService extends Disposable implements IWorkbenchConfigurat
 		if (this.isWorkspaceTrusted !== trusted) {
 			this.isWorkspaceTrusted = trusted;
 			const data = this._configuration.toData();
+			const keys: string[] = [];
 			const folderConfigurationModels: (ConfigurationModel | undefined)[] = [];
 			for (const folder of this.workspace.folders) {
 				const folderConfiguration = this.cachedFolderConfigs.get(folder.uri);
 				let configurationModel: ConfigurationModel | undefined;
 				if (folderConfiguration) {
 					configurationModel = folderConfiguration.updateWorkspaceTrust(this.isWorkspaceTrusted);
+					keys.push(...this.getChangedKeys(this._configuration.folderConfigurations.get(folder.uri), configurationModel));
 					this._configuration.updateFolderConfiguration(folder.uri, configurationModel);
 				}
 				folderConfigurationModels.push(configurationModel);
 			}
 			if (this.getWorkbenchState() === WorkbenchState.FOLDER) {
 				if (folderConfigurationModels[0]) {
+					keys.push(...this.getChangedKeys(this._configuration.workspaceConfiguration, folderConfigurationModels[0]));
 					this._configuration.updateWorkspaceConfiguration(folderConfigurationModels[0]);
 				}
 			} else {
-				this._configuration.updateWorkspaceConfiguration(this.workspaceConfiguration.updateWorkspaceTrust(this.isWorkspaceTrusted));
+				const workspaceConfigurationModel = this.workspaceConfiguration.updateWorkspaceTrust(this.isWorkspaceTrusted);
+				keys.push(...this.getChangedKeys(this._configuration.workspaceConfiguration, workspaceConfigurationModel));
+				this._configuration.updateWorkspaceConfiguration(workspaceConfigurationModel);
 			}
 			this.updateRestrictedSettings();
 
-			let keys: string[] = [];
 			if (this.restrictedSettings.userLocal) {
 				keys.push(...this.restrictedSettings.userLocal);
 			}
@@ -490,11 +494,18 @@ export class WorkspaceService extends Disposable implements IWorkbenchConfigurat
 				keys.push(...this.restrictedSettings.workspace);
 			}
 			this.restrictedSettings.workspaceFolder?.forEach((value) => keys.push(...value));
-			keys = distinct(keys);
-			if (keys.length) {
-				this.triggerConfigurationChange({ keys, overrides: [] }, { data, workspace: this.workspace }, ConfigurationTarget.WORKSPACE);
+			const changedKeys = distinct(keys);
+			if (changedKeys.length) {
+				this.triggerConfigurationChange({ keys: changedKeys, overrides: [] }, { data, workspace: this.workspace }, ConfigurationTarget.WORKSPACE);
 			}
 		}
+	}
+
+	private getChangedKeys(from: ConfigurationModel | undefined, to: ConfigurationModel): string[] {
+		const fromKeys = from?.keys ?? [];
+		const fromKeySet = new Set(fromKeys);
+		const toKeySet = new Set(to.keys);
+		return [...to.keys.filter(key => !fromKeySet.has(key)), ...fromKeys.filter(key => !toKeySet.has(key))];
 	}
 
 	acquireInstantiationService(instantiationService: IInstantiationService): void {
@@ -1442,7 +1453,7 @@ export class ConfigurationDefaultOverridesContribution extends Disposable implem
 			const request = {};
 			this.assignmentRequests.set(property, request);
 			try {
-				const { value, hasAssignment } = await this.workbenchAssignmentService.getTreatmentWithAssignment(getConfigurationExperimentName(property, schema.experiment));
+				const { value: treatmentValue, hasAssignment } = await this.workbenchAssignmentService.getTreatmentWithAssignment(getConfigurationExperimentName(property, schema.experiment));
 				assignmentUpdates.push(hasAssignment.then(assigned => {
 					if (!this._store.isDisposed && this.assignmentRequests.get(property) === request && (allProperties[property] ?? excludedProperties[property])?.experiment === schema.experiment) {
 						this.experimentalSettingsService.setAssignment(property, assigned);
@@ -1456,6 +1467,7 @@ export class ConfigurationDefaultOverridesContribution extends Disposable implem
 				if (this._store.isDisposed || this.assignmentRequests.get(property) !== request || (allProperties[property] ?? excludedProperties[property]) !== schema) {
 					continue;
 				}
+				const value = this.parseExperimentalSettingValue(property, treatmentValue, schema);
 				// Latch a `startup` value once it first resolves; keep it pending until then so a
 				// later (sign-in gated) value can still be applied.
 				if (!isAutoExperiment) {
@@ -1498,6 +1510,30 @@ export class ConfigurationDefaultOverridesContribution extends Disposable implem
 			});
 		}
 		await Promise.all(assignmentUpdates);
+	}
+
+	/**
+	 * TAS carries array settings as JSON strings; native arrays from developer overrides pass through. Settings that also
+	 * accept other types, such as booleans, keep values of those types.
+	 */
+	private parseExperimentalSettingValue(property: string, value: unknown, schema: IConfigurationPropertySchema): unknown {
+		const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+		const hasOtherType = (candidate: unknown) => types.some(type => type === typeof candidate);
+		if (!types.includes('array') || isUndefined(value) || hasOtherType(value)) {
+			return value;
+		}
+		if (typeof value === 'string') {
+			try {
+				value = JSON.parse(value);
+			} catch {
+				value = undefined;
+			}
+		}
+		if (Array.isArray(value) || hasOtherType(value)) {
+			return value;
+		}
+		this.logService.error('ConfigurationService#processExperimentalSettings', property, 'Expected an array or a JSON-encoded array treatment.');
+		return undefined;
 	}
 
 	private shouldOverride(value: unknown, schema: IConfigurationPropertySchema): boolean {

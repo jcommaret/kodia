@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "dependencies": {
-    "@github/copilot-sdk": "1.0.17-unstable.37397886721.gad270aa",
+    "@github/copilot-sdk": "1.0.27-unstable.41379698026.g3219c66",
     "@microsoft/1ds-core-js": "^3.2.13",
     "@microsoft/1ds-post-js": "^3.2.13",
     "@parcel/watcher": "^2.5.6",
@@ -36,7 +36,7 @@
     "katex": "^0.18.2",
     "kerberos": "2.1.1",
     "minimist": "^1.2.8",
-    "node-pty": "^1.2.0-beta.15",
+    "node-pty": "^1.2.0-beta.18",
     "ssh2": "^1.16.0",
     "tas-client": "0.4.6",
     "vscode-oniguruma": "1.7.0",
@@ -46,13 +46,14 @@
     "yauzl": "^3.3.1",
     "yazl": "^2.4.3",
     "@devcontainers/cli": "0.88.0",
-    "@microsoft/mxc-sdk": "0.9.0",
     "@vscode/fs-copyfile": "2.0.0",
     "@vscode/ripgrep-universal": "^1.18.0",
     "detect-libc": "^2.1.2",
     "node-addon-api": "^6.0.0",
     "tar": "^8.0.3",
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "@hpke/core": "^1.9.0",
+    "libsodium-wrappers": "^0.8.4"
   },
   "overrides": {
     "node-gyp-build": "4.8.1",
@@ -68,7 +69,7 @@
   "allowScripts": {
     "kerberos@2.1.1": true,
     "koffi@3.2.1": false,
-    "node-pty@1.2.0-beta.15": true,
+    "node-pty@1.2.0-beta.18": true,
     "@parcel/watcher@2.5.6": true,
     "@vscode/deviceid@0.1.5": true,
     "@vscode/fs-copyfile@2.0.0": true,
@@ -81,5 +82,5 @@
     "@vscode/windows-ca-certs@0.3.4": true,
     "@vscode/windows-process-tree@0.8.0": true
   },
-  "copilotRuntimeVersion": "1.0.92-4.unstable.r37397886721.gad270aa"
+  "copilotRuntimeVersion": "1.0.103-unstable.r41379698026.g3219c66"
 }

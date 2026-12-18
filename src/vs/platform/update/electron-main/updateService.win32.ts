@@ -605,7 +605,7 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
 			const exited = await Promise.race([exitPromise, timeout(30 * 1000).then(() => false)]);
 			if (pid && !exited) {
 				this.logService.trace('update#cancelPendingUpdate: process did not exit gracefully, killing process tree');
-				await killTree(pid, true);
+				await killTree(pid, true, message => this.logService.debug(`update#cancelPendingUpdate: ${message}`));
 			}
 		}
 
@@ -628,6 +628,7 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
 		if (this.availableUpdate.updateFilePath) {
 			this.writeRelaunchArgumentsFile(this.cachePathSync, this.state.update.version);
 			try {
+				// eslint-disable-next-line local/code-no-sync-fs -- The synchronous quit-and-install hook cannot await cleanup; remove the marker before transferring control to the installer.
 				unlinkSync(this.availableUpdate.updateFilePath);
 			} catch {
 				// ignore
@@ -664,6 +665,7 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
 
 		if (!relaunchArguments) {
 			try {
+				// eslint-disable-next-line local/code-no-sync-fs -- The synchronous quit-and-install hook cannot await cleanup; a stale arguments file could make the installer relaunch with obsolete arguments.
 				unlinkSync(relaunchArgsFilePath); // remove any stale file from a previous relaunch
 			} catch {
 				// ignore
@@ -672,6 +674,7 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
 		}
 
 		try {
+			// eslint-disable-next-line local/code-no-sync-fs -- The synchronous quit-and-install hook cannot await persistence; the installer must see complete relaunch arguments before control is transferred.
 			writeFileSync(relaunchArgsFilePath, relaunchArguments);
 			return relaunchArgsFilePath;
 		} catch (err) {

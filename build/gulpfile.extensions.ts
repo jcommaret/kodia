@@ -20,8 +20,10 @@ import { createReporter } from './lib/reporter.ts';
 import * as task from './lib/gulp/task.ts';
 import * as tsb from './lib/tsb/index.ts';
 import { createTsgoStream, spawnTsgo } from './lib/tsgo.ts';
+import { getCompilerOptionsFromTsConfig } from './lib/tsconfigUtils.ts';
 import * as util from './lib/util.ts';
 import watcher from './lib/watch/index.ts';
+import { BuildLifecycle } from './lib/buildEvents.ts';
 
 const root = path.dirname(import.meta.dirname);
 const commit = getVersion(root);
@@ -29,21 +31,10 @@ const commit = getVersion(root);
 // Tracks active extension compilations to emit aggregate
 // "Starting compilation" / "Finished compilation" messages
 // that the problem matcher in tasks.json relies on.
-let activeExtensionCompilations = 0;
-
-function onExtensionCompilationStart(): void {
-	if (activeExtensionCompilations === 0) {
-		fancyLog('Starting compilation');
-	}
-	activeExtensionCompilations++;
-}
-
-function onExtensionCompilationEnd(): void {
-	activeExtensionCompilations--;
-	if (activeExtensionCompilations === 0) {
-		fancyLog('Finished compilation');
-	}
-}
+const extensionCompilation = new BuildLifecycle(
+	() => fancyLog('Starting compilation'),
+	() => fancyLog('Finished compilation'),
+);
 
 // To save 250ms for each gulp startup, we are caching the result here
 // const compilations = glob.sync('**/tsconfig.json', {
@@ -72,7 +63,6 @@ const compilations = [
 	'extensions/json-language-features/server/tsconfig.json',
 	'extensions/markdown-language-features/tsconfig.json',
 	'extensions/markdown-math/tsconfig.json',
-	'extensions/media-preview/tsconfig.json',
 	'extensions/merge-conflict/tsconfig.json',
 	'extensions/mermaid-markdown-features/tsconfig.json',
 	'extensions/terminal-suggest/tsconfig.json',
@@ -110,8 +100,8 @@ function rewriteTsgoSourceMappingUrlsIfNeeded(build: boolean, out: string, baseU
 	);
 }
 
-const tasks = compilations.map(function (tsconfigFile) {
-	const absolutePath = path.join(root, tsconfigFile);
+export function createExtensionTasks(tsconfigFile: string, repoRoot = root) {
+	const absolutePath = path.join(repoRoot, tsconfigFile);
 	const relativeDirname = path.dirname(tsconfigFile.replace(/^(.*\/)?extensions\//i, ''));
 
 	const overrideOptions: { sourceMap?: boolean; inlineSources?: boolean; base?: string } = {};
@@ -120,15 +110,16 @@ const tasks = compilations.map(function (tsconfigFile) {
 	const name = relativeDirname.replace(/\//g, '-');
 
 	const srcRoot = path.dirname(tsconfigFile);
-	const srcBase = path.join(srcRoot, 'src');
-	// terminal-suggest ships a relative symlink test fixture (fixtures/symlink-test/symlink-executable.sh
+	const srcBase = path.join(repoRoot, srcRoot, 'src');
+	const src = path.join(srcBase, '**');
+	// Kodia: terminal-suggest ships a relative symlink test fixture (fixtures/symlink-test/symlink-executable.sh
 	// -> real-executable.sh); vinyl-fs 4's findSymlinkHardpath lstats the raw readlink target against
 	// process cwd instead of the link's own dir, which ENOENTs since there's no such file at the repo root.
-	const src = [path.join(srcBase, '**'), '!' + path.join(srcBase, '**/fixtures/symlink-test/**')];
-	const srcOpts = { cwd: root, base: srcBase, dot: true };
+	const srcGlobs = [src, '!' + path.join(srcBase, '**/fixtures/symlink-test/**')];
+	const srcOpts = { cwd: repoRoot, base: srcBase, dot: true };
 
-	const out = path.join(srcRoot, 'out');
-	const baseUrl = getBaseUrl(out);
+	const out = getCompilerOptionsFromTsConfig(absolutePath).outDir ?? path.join(repoRoot, srcRoot, 'out');
+	const baseUrl = getBaseUrl(path.relative(repoRoot, out));
 
 	function createPipeline(build: boolean, emitError?: boolean, transpileOnly?: boolean) {
 		const reporter = createReporter('extensions');
@@ -136,11 +127,11 @@ const tasks = compilations.map(function (tsconfigFile) {
 		overrideOptions.inlineSources = Boolean(build);
 		overrideOptions.base = path.dirname(absolutePath);
 
-		const compilation = tsb.create(absolutePath, overrideOptions, { verbose: false, transpileOnly, transpileOnlyIncludesDts: transpileOnly, transpileWithEsbuild: true }, err => reporter(err.toString()));
+		const compilation = tsb.create(absolutePath, overrideOptions, { verbose: false, transpileOnly, transpileWithEsbuild: true }, err => reporter(err.toString()));
 
 		const pipeline = function () {
 			const input = es.through();
-			const tsFilter = filter(['**/*.ts', '!**/lib/lib*.d.ts', '!**/node_modules/**'], { restore: true, dot: true });
+			const tsFilter = filter(['**/*.{ts,mts,cts}', '!**/lib/lib*.d.{ts,mts,cts}', '!**/node_modules/**'], { restore: true, dot: true });
 			const output = input
 				.pipe(plumber({
 					errorHandler: function (err) {
@@ -182,7 +173,7 @@ const tasks = compilations.map(function (tsconfigFile) {
 
 	const transpileTask = task.define(`transpile-extension:${name}`, task.series(cleanTask, () => {
 		const pipeline = createPipeline(false, true, true);
-		const nonts = gulp.src(src, srcOpts).pipe(filter(['**', '!**/*.ts']));
+		const nonts = gulp.src(srcGlobs, srcOpts).pipe(filter(['**', '!**/*.{ts,mts,cts}'], { dot: true }));
 		const input = es.merge(nonts, pipeline.tsProjectSrc());
 
 		return input
@@ -191,7 +182,7 @@ const tasks = compilations.map(function (tsconfigFile) {
 	}));
 
 	const compileTask = task.define(`compile-extension:${name}`, task.series(cleanTask, async () => {
-		const nonts = gulp.src(src, srcOpts).pipe(filter(['**', '!**/*.ts'], { dot: true }));
+		const nonts = gulp.src(srcGlobs, srcOpts).pipe(filter(['**', '!**/*.{ts,mts,cts}'], { dot: true }));
 		const copyNonTs = util.streamToPromise(nonts.pipe(gulp.dest(out)));
 		const tsgo = spawnTsgo(absolutePath, { taskName: 'extensions' }, () => rewriteTsgoSourceMappingUrlsIfNeeded(false, out, baseUrl));
 
@@ -199,14 +190,14 @@ const tasks = compilations.map(function (tsconfigFile) {
 	}));
 
 	const watchTask = task.define(`watch-extension:${name}`, task.series(cleanTask, () => {
-		const nonts = gulp.src(src, srcOpts).pipe(filter(['**', '!**/*.ts'], { dot: true }));
-		const watchInput = watcher(src, { ...srcOpts, ...{ readDelay: 200 } });
-		// gulp 5's dest() is streamx-based: piping it unconditionally calls dest.end(), which
+		const nonts = gulp.src(srcGlobs, srcOpts).pipe(filter(['**', '!**/*.{ts,mts,cts}'], { dot: true }));
+		const watchInput = watcher(path.relative(repoRoot, src).split(path.sep).join('/'), { ...srcOpts, ...{ readDelay: 200 } });
+		// Kodia: gulp 5's dest() is streamx-based: piping it unconditionally calls dest.end(), which
 		// es.merge's bare merge stream doesn't provide. Interpose a classic through stream (same
 		// fix as esSrc() in gulpfile.vscode.ts/gulpfile.reh.ts) so these can be merged safely.
-		const watchNonTs = watchInput.pipe(filter(['**', '!**/*.ts'], { dot: true })).pipe(gulp.dest(out)).pipe(es.through());
+		const watchNonTs = watchInput.pipe(filter(['**', '!**/*.{ts,mts,cts}'], { dot: true })).pipe(gulp.dest(out)).pipe(es.through());
 		const tsgoStream = watchInput.pipe(util.debounce(() => {
-			onExtensionCompilationStart();
+			const onExtensionCompilationEnd = extensionCompilation.start();
 			const stream = createTsgoStream(absolutePath, { taskName: 'extensions' }, () => rewriteTsgoSourceMappingUrlsIfNeeded(false, out, baseUrl));
 			// Wrap in a result stream that always emits 'end' (even on
 			// error) so the debounce resets to idle and can process future
@@ -219,7 +210,7 @@ const tasks = compilations.map(function (tsconfigFile) {
 				result.emit('end');
 			});
 			stream.on('error', () => {
-				onExtensionCompilationEnd();
+				onExtensionCompilationEnd(true);
 				result.emit('end');
 			});
 			return result;
@@ -235,7 +226,9 @@ const tasks = compilations.map(function (tsconfigFile) {
 	task.task(watchTask);
 
 	return { transpileTask, compileTask, watchTask };
-});
+}
+
+const tasks = compilations.map(tsconfigFile => createExtensionTasks(tsconfigFile));
 
 const transpileExtensionsTask = task.define('transpile-extensions', task.parallel(...tasks.map(t => t.transpileTask)));
 task.task(transpileExtensionsTask);

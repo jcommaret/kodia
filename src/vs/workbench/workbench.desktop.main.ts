@@ -193,6 +193,7 @@ import './contrib/remoteTunnel/electron-browser/remoteTunnel.contribution.js';
 
 // Chat
 import './contrib/chat/electron-browser/chat.contribution.js';
+import './contrib/void/electron-browser/localKeysContrib.js';
 import './contrib/chat/electron-browser/tunnelHost.contribution.js';
 
 // Copilot Voice

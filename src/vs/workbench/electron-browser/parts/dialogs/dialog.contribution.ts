@@ -18,7 +18,11 @@ import { Disposable } from '../../../../base/common/lifecycle.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { Lazy } from '../../../../base/common/lazy.js';
 import { createNativeAboutDialogDetails } from '../../../../platform/dialogs/electron-browser/dialog.js';
-import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
+import { joinPath } from '../../../../base/common/resources.js';
+import { URI } from '../../../../base/common/uri.js';
+import { process } from '../../../../base/parts/sandbox/electron-browser/globals.js';
+import { IFileService } from '../../../../platform/files/common/files.js';
+import { INativeWorkbenchEnvironmentService } from '../../../services/environment/electron-browser/environmentService.js';
 
 export class DialogHandlerContribution extends Disposable implements IWorkbenchContribution {
 
@@ -38,7 +42,8 @@ export class DialogHandlerContribution extends Disposable implements IWorkbenchC
 		@IProductService private productService: IProductService,
 		@IClipboardService clipboardService: IClipboardService,
 		@INativeHostService nativeHostService: INativeHostService,
-		@IWorkbenchEnvironmentService private environmentService: IWorkbenchEnvironmentService,
+		@INativeWorkbenchEnvironmentService private environmentService: INativeWorkbenchEnvironmentService,
+		@IFileService private fileService: IFileService,
 	) {
 		super();
 
@@ -87,7 +92,7 @@ export class DialogHandlerContribution extends Disposable implements IWorkbenchC
 
 				// About
 				else {
-					const aboutDialogDetails = createNativeAboutDialogDetails(this.productService);
+					const aboutDialogDetails = createNativeAboutDialogDetails(this.productService, await this.embeddedVoidVersion());
 
 					if (this.useCustomDialog) {
 						await this.browserImpl.value.about(aboutDialogDetails.title, aboutDialogDetails.details, aboutDialogDetails.detailsToCopy);
@@ -101,6 +106,18 @@ export class DialogHandlerContribution extends Disposable implements IWorkbenchC
 
 			this.currentDialog.close(result);
 			this.currentDialog = undefined;
+		}
+	}
+
+	// Kodia: read from the embedded app's own package.json (build/void)
+	private async embeddedVoidVersion(): Promise<string | undefined> {
+		try {
+			const voidApp = (await process.shellEnv())['KODIA_VOID_APP'];
+			const root = voidApp ? URI.file(voidApp) : joinPath(URI.file(this.environmentService.appRoot), '.build', 'void', 'apps', 'desktop');
+			const content = await this.fileService.readFile(joinPath(root, 'package.json'));
+			return JSON.parse(content.value.toString()).version;
+		} catch {
+			return undefined;
 		}
 	}
 

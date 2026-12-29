@@ -1,0 +1,652 @@
+diff --git a/apps/desktop/src/main/account.ts b/apps/desktop/src/main/account.ts
+index d7ad691b3..1bdcad885 100644
+--- a/apps/desktop/src/main/account.ts
++++ b/apps/desktop/src/main/account.ts
+@@ -9,6 +9,7 @@ import type { Database, Device } from "./cloudRows";
+ import { NO_PROJECT, type CodeKind, type SetupState, type TeammateMessages } from "../shared/types";
+ import { identify, installId, onPrivacyChange, privacyMode, track, usageAsked } from "./analytics";
+ import { gitHubHandlers, signOutOurCli } from "./github";
++import { host } from "./host";
+ import { appWindow, emit, type Handlers } from "./ipc";
+ import { fakeEncryptor, safeStorageEncryptor, type Encryptor } from "./secrets";
+ import { jsonFile, readJson, writeJson } from "./store";
+@@ -416,10 +417,11 @@ export async function registerSetup(dir: string, sessions: { stop: () => void; a
+   let dark = false;
+   const state = async (): Promise<SetupState> => {
+     const account = await currentAccount();
+-    const needed = !account || !(done || seeded);
++    // Inside a host app (Kodia) the account is optional: the app shows, signed in or not.
++    const needed = !host && (!account || !(done || seeded));
+     if (needed !== dark) nativeTheme.themeSource = needed ? "dark" : theme;
+     dark = needed;
+-    return { email: account?.email ?? null, connectionsDone, needed, suggestedEmail };
++    return { email: account?.email ?? null, connectionsDone, needed, suggestedEmail, ...(!account && { signedOut: true as const }) };
+   };
+   const signedInState = async () => {
+     sessions.allow();
+diff --git a/apps/desktop/src/main/analytics.ts b/apps/desktop/src/main/analytics.ts
+index 4b1732763..6ac17ed52 100644
+--- a/apps/desktop/src/main/analytics.ts
++++ b/apps/desktop/src/main/analytics.ts
+@@ -1,3 +1,4 @@
++import { isPackaged } from "./host";
+ import { app } from "electron";
+ import { randomUUID } from "node:crypto";
+ import path from "node:path";
+@@ -195,7 +196,7 @@ export async function registerAnalytics(dir: string) {
+   saved = { ...read, id: id || randomUUID(), privacy: read?.privacy === true };
+   if (made) await writeJson(file, saved);
+   const checks = ["--smoke-test", "--hidden", "--mock-ai"].some((flag) => process.argv.includes(flag));
+-  sending = process.env.VOID_ANALYTICS === "1" || (app.isPackaged && !checks && !process.env.VOID_DATA_DIR);
++  sending = process.env.VOID_ANALYTICS === "1" || (isPackaged() && !checks && !process.env.VOID_DATA_DIR);
+   return {
+     getPrivacyMode: () => saved.privacy,
+     // Off, what was captured before it goes, and nothing after.
+diff --git a/apps/desktop/src/main/appearance.ts b/apps/desktop/src/main/appearance.ts
+index d56b2bcbc..ace143501 100644
+--- a/apps/desktop/src/main/appearance.ts
++++ b/apps/desktop/src/main/appearance.ts
+@@ -1,6 +1,6 @@
+-import { BrowserWindow, nativeTheme } from "electron";
++import { nativeTheme } from "electron";
+ import path from "node:path";
+-import type { Handlers } from "./ipc";
++import { appWindow, type Handlers } from "./ipc";
+ import { readJson, writeJson } from "./store";
+ 
+ /** The page's background (--bg). */
+@@ -12,7 +12,7 @@ export async function appearance(dir: string) {
+   const saved = (await readJson<{ theme?: unknown }>(file).catch(() => null))?.theme;
+   nativeTheme.themeSource = saved === "system" || saved === "light" || saved === "dark" ? saved : "dark";
+   nativeTheme.on("updated", () => {
+-    for (const win of BrowserWindow.getAllWindows()) win.setBackgroundColor(windowBackground());
++    appWindow()?.setBackgroundColor(windowBackground());
+   });
+   return {
+     getTheme: () => nativeTheme.themeSource,
+diff --git a/apps/desktop/src/main/cli-agents/claude-code.ts b/apps/desktop/src/main/cli-agents/claude-code.ts
+index 866d7ef00..e2a4ca186 100644
+--- a/apps/desktop/src/main/cli-agents/claude-code.ts
++++ b/apps/desktop/src/main/cli-agents/claude-code.ts
+@@ -1,10 +1,10 @@
+ import { randomUUID } from "node:crypto";
++import { isPackaged } from "../host";
+ import { existsSync } from "node:fs";
+ import { createRequire } from "node:module";
+ import os from "node:os";
+ import path from "node:path";
+ import type { CanUseTool, HookCallback, Options, Query, SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+-import { app } from "electron";
+ import { z } from "zod";
+ import { exec, ExecError } from "../children";
+ import { SAID_NO } from "../../shared/saidNo";
+@@ -91,7 +91,7 @@ function labels(listed: z.infer<typeof Listed>, fast: boolean): AgentModel[] {
+  * its resources (electron-builder.yml, scripts/claude-code.mjs); from source, the SDK's for this machine.
+  */
+ function bundledClaude(): string | null {
+-  if (app.isPackaged) {
++  if (isPackaged()) {
+     const dir = path.join(process.resourcesPath, "claude-code");
+     return (process.platform === "win32" ? ["claude.exe", "claude"] : ["claude"]).map((name) => path.join(dir, name)).find((file) => existsSync(file)) ?? null;
+   }
+diff --git a/apps/desktop/src/main/cli-agents/codex-account.ts b/apps/desktop/src/main/cli-agents/codex-account.ts
+index a4a848e83..cd1102955 100644
+--- a/apps/desktop/src/main/cli-agents/codex-account.ts
++++ b/apps/desktop/src/main/cli-agents/codex-account.ts
+@@ -1,8 +1,8 @@
++import { isPackaged } from "../host";
+ import fs from "node:fs";
+ import { createRequire } from "node:module";
+ import os from "node:os";
+ import path from "node:path";
+-import { app } from "electron";
+ import { z } from "zod";
+ import { exec, ExecError } from "../children";
+ import { isProgram, pathDirs } from "../which";
+@@ -158,7 +158,7 @@ export async function readUsage(found: Found, env: Record<string, string>): Prom
+  */
+ export function bundledCodex(): string | null {
+   const name = process.platform === "win32" ? "codex.exe" : "codex";
+-  if (app.isPackaged) return path.join(process.resourcesPath, "codex", name);
++  if (isPackaged()) return path.join(process.resourcesPath, "codex", name);
+   try {
+     const vendor = path.join(path.dirname(createRequire(require.resolve("@openai/codex/package.json")).resolve(`@openai/codex-${process.platform}-${process.arch}/package.json`)), "vendor");
+     return fs.readdirSync(vendor).map((target) => path.join(vendor, target, "bin", name)).find((file) => fs.existsSync(file)) ?? null;
+diff --git a/apps/desktop/src/main/data.ts b/apps/desktop/src/main/data.ts
+index e21843c5b..222913c73 100644
+--- a/apps/desktop/src/main/data.ts
++++ b/apps/desktop/src/main/data.ts
+@@ -9,9 +9,9 @@ export let store: Store;
+  * Keep the desktop profile separate from the original editor's Void folder. Tests supply VOID_DATA_DIR.
+  * Run before the app is ready. Plain Node can import this module without opening a profile.
+  */
+-export function openStore(): void {
++export function openStore(ownProfile = true): void {
+   const dir = process.env.VOID_DATA_DIR || path.join(app.getPath("appData"), "Void Desktop");
+-  app.setPath("userData", path.join(dir, "chromium"));
++  if (ownProfile) app.setPath("userData", path.join(dir, "chromium"));
+   store = new Store(dir);
+ }
+ 
+diff --git a/apps/desktop/src/main/dictation.ts b/apps/desktop/src/main/dictation.ts
+index 99660b8b1..039b0d486 100644
+--- a/apps/desktop/src/main/dictation.ts
++++ b/apps/desktop/src/main/dictation.ts
+@@ -1,4 +1,5 @@
+-import { app, systemPreferences, type BrowserWindow, type Session as WebSession } from "electron";
++import { isPackaged } from "./host";
++import { systemPreferences, type BrowserWindow, type Session as WebSession } from "electron";
+ import type { ChildProcess } from "node:child_process";
+ import { once } from "node:events";
+ import { existsSync } from "node:fs";
+@@ -9,7 +10,7 @@ import { spawnChild } from "./children";
+ import { appWindow, emit, type Handlers } from "./ipc";
+ import { parseAs } from "./json";
+ 
+-const helper = () => path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, "..", "native"), "void-dictation");
++const helper = () => path.join(isPackaged() ? process.resourcesPath : path.join(__dirname, "..", "native"), "void-dictation");
+ const supported = () => process.platform === "darwin" && process.arch === "arm64" && parseInt(process.getSystemVersion(), 10) >= 26 && existsSync(helper());
+ // A visible preview can use mock AI with real dictation. Hidden checks never open the microphone.
+ const checks = process.argv.includes("--hidden") || process.argv.includes("--smoke-test") || process.argv.includes("--mock-dictation");
+diff --git a/apps/desktop/src/main/git.ts b/apps/desktop/src/main/git.ts
+index 879fb5715..807e9d46b 100644
+--- a/apps/desktop/src/main/git.ts
++++ b/apps/desktop/src/main/git.ts
+@@ -1,4 +1,4 @@
+-import { app } from "electron";
++import { isPackaged } from "./host";
+ import { randomUUID } from "node:crypto";
+ import { existsSync, realpathSync } from "node:fs";
+ import { copyFile, cp, mkdir, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
+@@ -10,7 +10,7 @@ import type { WorktreeMode } from "../shared/worktreeMode";
+ import { exec, ExecError, GIT_MS, NO_LIMIT, timedOut } from "./children";
+ 
+ // Packaged, in the app's Resources (electron-builder.yml's extraResources), where python3 can read it.
+-const COW_WORKTREE = app.isPackaged ? path.join(process.resourcesPath, "cow-worktree", "cow_worktree.py") : path.join(__dirname, "../../../../packages/cow-worktree/cow_worktree.py");
++const COW_WORKTREE = isPackaged() ? path.join(process.resourcesPath, "cow-worktree", "cow_worktree.py") : path.join(__dirname, "../../../../packages/cow-worktree/cow_worktree.py");
+ 
+ /**
+  * Git, in `cwd`. Never taking a lock it doesn't need (GIT_OPTIONAL_LOCKS=0: a status or diff refreshing the index as it
+diff --git a/apps/desktop/src/main/host.ts b/apps/desktop/src/main/host.ts
+new file mode 100644
+index 000000000..84beca3cc
+--- /dev/null
++++ b/apps/desktop/src/main/host.ts
+@@ -0,0 +1,13 @@
++// Inside another app (Kodia), which sets `voidHost` before loading Void: the process, its profile, menu, updates and quit are
++// the host's, and Void only opens its window (main.ts openWindow).
++import { app } from "electron";
++
++type Host = { pageUrl: (file: string) => string; packaged: boolean };
++
++const isHost = (value: unknown): value is Host => typeof value === "object" && value !== null && "pageUrl" in value;
++const given: unknown = Reflect.get(globalThis, "voidHost");
++
++export const host: Host | undefined = isHost(given) ? given : undefined;
++
++/** Whether Void's own files are a packaged app's: a host's Electron is named after it, so `app.isPackaged` says nothing of Void's. */
++export const isPackaged = (): boolean => (host ? host.packaged : app.isPackaged);
+diff --git a/apps/desktop/src/main/hostSettings.ts b/apps/desktop/src/main/hostSettings.ts
+new file mode 100644
+index 000000000..7c5c320e5
+--- /dev/null
++++ b/apps/desktop/src/main/hostSettings.ts
+@@ -0,0 +1,87 @@
++// The host app's AI settings (Kodia's), taken up by Void: its providers connected, its chat model and approval what new chats
++// start with, its theme Void's. The host is the reference: what's sent again replaces what was taken from it before; what
++// was connected in Void itself stays.
++import { createHash } from "node:crypto";
++import type { AiSettings } from "../shared/types";
++import { dataFile } from "./data";
++import type { Handlers } from "./ipc";
++
++export type HostProvider = { from: string } & (
++  | { kind: "key"; provider: string; key: string }
++  | { kind: "custom"; name: string; baseURL: string; key: string; models: string[] }
++);
++
++export interface HostSettings {
++  providers: HostProvider[];
++  /** `from`: the host's provider; `provider`: Void's, for one it finds by itself (a local server). */
++  model: { from: string; provider?: string; model: string } | null;
++  autoApprove: boolean;
++  theme: "light" | "dark" | "system";
++}
++
++type Calls = Pick<Handlers, "getAiSettings" | "connectProvider" | "disconnectProvider" | "setModel" | "setAutoApprove" | "setTheme">;
++/** By the host's provider: the account made of it here, and what it was made of (hashed: it holds a key). */
++type Taken = Partial<Record<string, { id: string; of: string }>>;
++
++const taken = dataFile<Taken>("host-settings.json", () => ({}));
++
++async function connect(calls: Calls, p: HostProvider, before: AiSettings): Promise<string | null> {
++  const after = p.kind === "key"
++    ? await calls.connectProvider(p.provider, "key", { key: p.key })
++    : await calls.connectProvider("custom", "custom", { name: p.name, baseURL: p.baseURL, key: p.key, models: p.models.join(",") });
++  const had = new Set(before.providers.map((provider) => provider.id));
++  // None new: the user had connected it here already, which stays theirs.
++  return after.providers.find((provider) => !had.has(provider.id))?.id ?? null;
++}
++
++async function takeProviders(calls: Calls, providers: HostProvider[]): Promise<Taken> {
++  const was = await taken.read();
++  const now: Taken = {};
++  for (const p of providers) {
++    const of = createHash("sha256").update(JSON.stringify(p)).digest("hex");
++    const kept = was[p.from];
++    const settings = await calls.getAiSettings();
++    if (kept?.of === of && settings.providers.some((provider) => provider.id === kept.id)) {
++      now[p.from] = kept;
++      continue;
++    }
++    try {
++      if (kept) await calls.disconnectProvider(kept.id);
++      const id = await connect(calls, p, await calls.getAiSettings());
++      if (id) now[p.from] = { id, of };
++    } catch (err) {
++      console.error(`couldn't take up the host's ${p.from}:`, err instanceof Error ? err.message : err);
++    }
++  }
++  // Removed from the host: removed here.
++  for (const [from, account] of Object.entries(was)) {
++    if (!account || providers.some((p) => p.from === from)) continue;
++    try {
++      await calls.disconnectProvider(account.id);
++    } catch (err) {
++      console.error(`couldn't remove ${from}:`, err);
++    }
++  }
++  await taken.change(() => now);
++  return now;
++}
++
++async function take(calls: Calls, host: HostSettings): Promise<void> {
++  const accounts = await takeProviders(calls, host.providers);
++  const chosen = host.model;
++  if (chosen) {
++    const { providers, models } = await calls.getAiSettings();
++    const mine = providers.find((p) => p.how && p.id === (accounts[chosen.from]?.id ?? chosen.provider))?.id ?? chosen.provider;
++    const model = models.find((m) => m.provider === mine && (m.id === chosen.model || m.id.endsWith(`/${chosen.model}`)));
++    if (model) await calls.setModel(model.id);
++  }
++  await calls.setAutoApprove(host.autoApprove);
++  await calls.setTheme(host.theme);
++}
++
++let taking = Promise.resolve();
++/** One at a time: each goes by what the one before it left. */
++export function takeHostSettings(calls: Calls, host: HostSettings): Promise<void> {
++  taking = taking.then(() => take(calls, host)).catch((err: unknown) => console.error("couldn't take up the host's settings:", err));
++  return taking;
++}
+diff --git a/apps/desktop/src/main/ipc.ts b/apps/desktop/src/main/ipc.ts
+index f5e3bf047..8b546a3d3 100644
+--- a/apps/desktop/src/main/ipc.ts
++++ b/apps/desktop/src/main/ipc.ts
+@@ -1,16 +1,19 @@
+-import { BrowserWindow, ipcMain } from "electron";
++import { ipcMain, type BrowserWindow } from "electron";
+ import { doing } from "./doing";
+ import type { Api, AppState, ChatMessages, Events, Holding, PageCall, StateDelta, ThreadInfo } from "../shared/types";
+ 
+ /** How the main process answers each of the page's calls (shared/types.ts Api): the same, its promise optional. */
+ export type Handlers = { [K in keyof Api]: (...args: Parameters<Api[K]>) => ReturnType<Api[K]> | Awaited<ReturnType<Api[K]>> };
+ 
+-/** The app's window: there's one, made again only once it's closed. */
+-export const appWindow = (): BrowserWindow | null => BrowserWindow.getAllWindows()[0] ?? null;
++/** The app's window: there's one, made again only once it's closed. A host app's other windows aren't it (main.ts). */
++let ownWindow: BrowserWindow | null = null;
++export const setAppWindow = (win: BrowserWindow): void => void (ownWindow = win);
++export const appWindow = (): BrowserWindow | null => (ownWindow && !ownWindow.isDestroyed() ? ownWindow : null);
+ 
+ /** Tells the page something it didn't ask for. */
+ export function emit<E extends keyof Events>(event: E, ...args: Events[E]): void {
+-  for (const win of BrowserWindow.getAllWindows()) if (!win.webContents.isDestroyed()) win.webContents.send(event, ...args);
++  const win = appWindow();
++  if (win && !win.webContents.isDestroyed()) win.webContents.send(event, ...args);
+ }
+ 
+ /** The states loadState made: an answer with one sends only the threads the page doesn't have. */
+diff --git a/apps/desktop/src/main/main.ts b/apps/desktop/src/main/main.ts
+index ca37cc41b..c3f885d19 100644
+--- a/apps/desktop/src/main/main.ts
++++ b/apps/desktop/src/main/main.ts
+@@ -1,6 +1,4 @@
+ import { app, BrowserWindow, Menu, protocol, shell, webContents, type MenuItemConstructorOptions } from "electron";
+-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+-import { tmpdir } from "node:os";
+ import path from "node:path";
+ import { WIDGET_SCHEME } from "../shared/widget";
+ import { firstRun, registerAccount, registerSetup } from "./account";
+@@ -18,8 +16,7 @@ import { browserHandlers, unpinch } from "./browser";
+ import { filesScheme } from "./browserFiles";
+ import { caffeinateHandlers, keepAwake } from "./caffeinate";
+ import { forget } from "./checkpoints";
+-import { exec, startReaper, stopChildren } from "./children";
+-import { bundledCodexRuns } from "./cli-agents/codex-account";
++import { startReaper, stopChildren } from "./children";
+ import { registerCloud } from "./cloud";
+ import { commitCreditHandlers } from "./commitCredit";
+ import { composerDraftHandlers } from "./composerDrafts";
+@@ -28,10 +25,9 @@ import { skillHandlers } from "./skills";
+ import { openStore, store } from "./data";
+ import { blockPageMicrophone, dictationHandlers, dictationWindow } from "./dictation";
+ import { editorHandlers } from "./editors";
+-import { createWorktree } from "./git";
+ import { freezeHandlers, watchFreezes } from "./freezes";
+ import { forgetPullRequests, gitHubHandlers } from "./github";
+-import { appWindow, emit, serve, type Handlers } from "./ipc";
++import { appWindow, emit, serve, setAppWindow, type Handlers } from "./ipc";
+ import { liftFromClosed, linkTabs } from "./linkTabs";
+ import { pickAttachments, registerAttachmentLinks } from "./pickAttachments";
+ import { previewHandlers } from "./previews";
+@@ -48,11 +44,14 @@ import { reviewHandlers } from "./reviews";
+ import { stopLeftovers } from "./runaway";
+ import { saveImage } from "./saveImage";
+ import { handleShortcuts } from "./shortcuts";
++import { host, isPackaged } from "./host";
++import { takeHostSettings, type HostSettings } from "./hostSettings";
++import { runSmokeTest } from "./smoke";
+ import { liveProject, stateChanged } from "./state";
+ import { clearStatusCache } from "./status";
+ import { stopSessions } from "./stopSessions";
+-import { onTasksChange, run, stopAllTasks, stopWork, workLog } from "./tasks";
+-import { closeTerminals, onCommandRan, smokeShell, terminalHandlers } from "./terminal";
++import { onTasksChange, stopAllTasks, stopWork, workLog } from "./tasks";
++import { closeTerminals, onCommandRan, terminalHandlers } from "./terminal";
+ import { finished, seenByTab, turnEnded } from "./taskLife";
+ import { labelHandlers } from "./labels";
+ import { sessionHandlers } from "./sessionMoves";
+@@ -104,9 +103,9 @@ app.on("open-url", (event, url) => {
+ });
+ if (hidden) quitWithParent();
+ // The app's own schemes, all at once (Electron takes them once, before it's ready): agents' visuals, browser tabs' files, and chats' pictures.
+-protocol.registerSchemesAsPrivileged([widgetScheme, filesScheme, chatImageScheme]);
+-if (process.platform === "darwin") app.on("session-created", blockPageMicrophone);
+-openStore();
++if (!host) protocol.registerSchemesAsPrivileged([widgetScheme, filesScheme, chatImageScheme]);
++if (!host && process.platform === "darwin") app.on("session-created", blockPageMicrophone);
++openStore(!host);
+ watchFreezes();
+ 
+ /**
+@@ -265,7 +264,7 @@ function setMenu(): void {
+     },
+   };
+   // Hidden in the packaged app, where only the browser pane's pages have them (createWindow): its shortcut still works there.
+-  const devTools: MenuItemConstructorOptions = { role: "toggleDevTools", visible: !app.isPackaged };
++  const devTools: MenuItemConstructorOptions = { role: "toggleDevTools", visible: !isPackaged() };
+   const viewMenu: MenuItemConstructorOptions = {
+     label: "View",
+     submenu: [{ role: "reload" }, { role: "forceReload" }, devTools, separator, actualSize, { role: "zoomIn" }, { role: "zoomOut" }, separator, { role: "togglefullscreen" }],
+@@ -307,7 +306,7 @@ function createWindow(): BrowserWindow {
+     backgroundColor: windowBackground(),
+     ...(process.platform === "darwin" ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 16, y: 14 } } : {}),
+     // Developer tools open on the app's own page only when it's run from source.
+-    webPreferences: { preload: path.join(__dirname, "..", "preload", "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: !app.isPackaged, backgroundThrottling: !hidden, additionalArguments: dictationWindow.args() },
++    webPreferences: { preload: path.join(__dirname, "..", "preload", "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: !isPackaged(), backgroundThrottling: !hidden, additionalArguments: dictationWindow.args() },
+   });
+   // Closing the last window quits on Windows and Linux. Keep it open until the user decides.
+   if (process.platform !== "darwin") win.on("close", (event) => {
+@@ -341,63 +340,18 @@ function createWindow(): BrowserWindow {
+   handleShortcuts(win.webContents, false);
+   registerAttachmentLinks(win);
+   dictationWindow.watch(win);
+-  void win.loadFile(path.join(__dirname, "..", "renderer", "index.html"));
++  setAppWindow(win);
++  const page = path.join(__dirname, "..", "renderer", "index.html");
++  // A host may refuse file: pages (VS Code does): it says where this one is served.
++  void (host ? win.loadURL(host.pageUrl(page)) : win.loadFile(page));
+   if (smokeTest) win.webContents.once("did-finish-load", () => void runSmokeTest(win));
+   // Shown once the page says it's drawn (windowDrawn); should it not, a while after it's ready.
+   else if (!hidden) win.once("ready-to-show", () => setTimeout(() => !win.isDestroyed() && !win.isVisible() && win.show(), 6000));
+   return win;
+ }
+ 
+-/** The smoke test's checks of what the app runs here: the terminal's shell, a command, a worktree made of a repository, and Codex. */
+-async function smokeRuns(): Promise<void> {
+-  const scratch = mkdtempSync(path.join(tmpdir(), "void-smoke-"));
+-  try {
+-    await smokeShell(scratch);
+-    const { exitCode, output } = await run("echo void-smoke", scratch, 30_000, new AbortController().signal);
+-    if (exitCode !== 0 || !output.includes("void-smoke")) throw new Error(`a command didn't run (${exitCode}): ${output.trim()}`);
+-    const repo = path.join(scratch, "repo");
+-    mkdirSync(repo);
+-    writeFileSync(path.join(repo, "README.md"), "# smoke\n");
+-    const identity = ["-c", "user.name=Void", "-c", "user.email=smoke@example.com"];
+-    for (const args of [["init", "-q", "-b", "main"], ["add", "."], [...identity, "commit", "-q", "-m", "smoke"]]) await exec("git", args, { cwd: repo });
+-    const made = await createWorktree(repo, "smoke", { path: path.join(scratch, "worktrees"), custom: false });
+-    if (!existsSync(path.join(made.path, "README.md"))) throw new Error(`the new worktree (${made.path}) has no README.md`);
+-    await bundledCodexRuns();
+-  } finally {
+-    try {
+-      rmSync(scratch, { recursive: true, force: true });
+-    } catch {
+-      // git's read-only object files, on Windows: left in the temp folder.
+-    }
+-  }
+-}
+-
+-async function runSmokeTest(win: BrowserWindow): Promise<void> {
+-  try {
+-    const rendered: unknown = await win.webContents.executeJavaScript(`new Promise((resolve) => {
+-      const start = Date.now();
+-      (function check() {
+-        if (document.querySelector(".sidebar, .welcome") && typeof window.api?.getState === "function") resolve(true);
+-        else if (Date.now() - start > 5000) resolve(false);
+-        else setTimeout(check, 50);
+-      })();
+-    })`);
+-    if (rendered !== true) throw new Error("neither the sidebar nor the Welcome screen rendered");
+-    await smokeRuns();
+-    const image = await win.webContents.capturePage();
+-    if (image.isEmpty()) throw new Error("captured an empty page");
+-    const out = path.join(tmpdir(), "void-smoke.png");
+-    writeFileSync(out, image.toPNG());
+-    console.log(`smoke test passed; screenshot: ${out}`);
+-    app.exit(0);
+-  } catch (err) {
+-    console.error(`smoke test failed: ${err instanceof Error ? err.message : String(err)}`);
+-    app.exit(1);
+-  }
+-}
+-
+ // Opening the app again on Windows or Linux brings this one forward (the Mac does that itself); not for the checks.
+-if (process.platform !== "darwin" && !hidden) {
++if (!host && process.platform !== "darwin" && !hidden) {
+   if (!app.requestSingleInstanceLock()) app.exit(0);
+   app.on("second-instance", (_event, argv) => {
+     if (argv.includes(billingLink)) return openBillingSettings();
+@@ -413,20 +367,21 @@ if (process.platform === "win32") app.setAppUserModelId("com.void.desktop");
+ // A site's browser tabs share a process (Chromium's process per site), as a site's pages are kept apart from other sites'
+ // still: previews are all localhost's, and each had a renderer of its own, 80 MB or more (e2e/load.js: 28 previews took
+ // 2.4 GB, 325 MB in one). The app's own page is a site of its own.
+-app.commandLine.appendSwitch("process-per-site");
++if (!host) app.commandLine.appendSwitch("process-per-site");
+ // Back from elsewhere: a worktree may have been edited there, a pull request merged.
+ app.on("browser-window-focus", () => {
+   clearStatusCache();
+   forgetPullRequests();
+ });
+ 
+-void app.whenReady().then(async () => {
++let calls: Handlers;
++const started = app.whenReady().then(async () => {
+   // Let the download run alongside account setup and the first window's load.
+-  if (!hidden) void keepUpdated();
++  if (!hidden && !host) void keepUpdated();
+   // The NSIS installer registers file associations only.
+-  if (process.platform === "win32" && app.isPackaged && !hidden) app.setAsDefaultProtocolClient(billingScheme);
++  if (process.platform === "win32" && isPackaged() && !hidden) app.setAsDefaultProtocolClient(billingScheme);
+   // Run from source, the Dock would show Electron's icon.
+-  if (!app.isPackaged) app.dock?.setIcon(path.join(__dirname, "..", "..", "build", "icon.png"));
++  if (!host && !isPackaged()) app.dock?.setIcon(path.join(__dirname, "..", "..", "build", "icon.png"));
+   // First, so app_opened is the run's first event, and the account's if one's signed in.
+   const analytics = await registerAnalytics(store.dir);
+   await registerAccount(store.dir);
+@@ -437,7 +392,9 @@ void app.whenReady().then(async () => {
+   await ensureNoProject().catch((err: unknown) => console.error("couldn't make No project:", err));
+   // Earlier versions' default PR reviewers, still as they made them: gone (a new project starts with none).
+   await dropOldDefaults().catch((err: unknown) => console.error("couldn't drop the old default PR bots:", err));
+-  serve(await handlers(analytics), store);
++  calls = await handlers(analytics);
++  serve(calls, store);
++  if (host) return;
+   setMenu();
+   createWindow();
+   app.on("activate", () => {
+@@ -445,6 +402,21 @@ void app.whenReady().then(async () => {
+   });
+ });
+ 
++/** For a host app: its AI settings taken up (hostSettings.ts). */
++export async function applySettings(settings: HostSettings): Promise<void> {
++  await started;
++  await takeHostSettings(calls, settings);
++  emit("ai:changed");
++}
++
++/** For a host app: Void's window shown, made if it isn't there. */
++export async function openWindow(): Promise<void> {
++  await started;
++  const win = appWindow() ?? createWindow();
++  if (win.isMinimized()) win.restore();
++  if (win.isVisible()) win.focus();
++}
++
+ // What the app started ends with it (children.ts): its terminals' shells first, waited for (node-pty's last calls must come
+ // while it can take them), and usage data still to send; killed outright, the reaper stops the rest.
+ let quitting = false;
+@@ -467,7 +439,8 @@ async function prepareQuit(): Promise<void> {
+   setImmediate(() => app.quit());
+ }
+ app.on("before-quit", (event) => {
+-  if (quitNow) return;
++  // A host's quit is its own: not put off (what's running still ends with it, will-quit).
++  if (host || quitNow) return;
+   event.preventDefault();
+   if (quitting) return;
+   quitting = true;
+@@ -483,7 +456,7 @@ const stopEverything = () => {
+ };
+ app.on("will-quit", stopEverything);
+ process.on("exit", stopEverything);
+-for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => app.quit());
++if (!host) for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => app.quit());
+ app.on("window-all-closed", () => {
+-  if (process.platform !== "darwin") app.quit();
++  if (!host && process.platform !== "darwin") app.quit();
+ });
+diff --git a/apps/desktop/src/main/smoke.ts b/apps/desktop/src/main/smoke.ts
+new file mode 100644
+index 000000000..ae897dc11
+--- /dev/null
++++ b/apps/desktop/src/main/smoke.ts
+@@ -0,0 +1,57 @@
++import { app, type BrowserWindow } from "electron";
++import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { exec } from "./children";
++import { bundledCodexRuns } from "./cli-agents/codex-account";
++import { createWorktree } from "./git";
++import { run } from "./tasks";
++import { smokeShell } from "./terminal";
++
++/** The smoke test's checks of what the app runs here: the terminal's shell, a command, a worktree made of a repository, and Codex. */
++async function smokeRuns(): Promise<void> {
++  const scratch = mkdtempSync(path.join(tmpdir(), "void-smoke-"));
++  try {
++    await smokeShell(scratch);
++    const { exitCode, output } = await run("echo void-smoke", scratch, 30_000, new AbortController().signal);
++    if (exitCode !== 0 || !output.includes("void-smoke")) throw new Error(`a command didn't run (${exitCode}): ${output.trim()}`);
++    const repo = path.join(scratch, "repo");
++    mkdirSync(repo);
++    writeFileSync(path.join(repo, "README.md"), "# smoke\n");
++    const identity = ["-c", "user.name=Void", "-c", "user.email=smoke@example.com"];
++    for (const args of [["init", "-q", "-b", "main"], ["add", "."], [...identity, "commit", "-q", "-m", "smoke"]]) await exec("git", args, { cwd: repo });
++    const made = await createWorktree(repo, "smoke", { path: path.join(scratch, "worktrees"), custom: false });
++    if (!existsSync(path.join(made.path, "README.md"))) throw new Error(`the new worktree (${made.path}) has no README.md`);
++    await bundledCodexRuns();
++  } finally {
++    try {
++      rmSync(scratch, { recursive: true, force: true });
++    } catch {
++      // git's read-only object files, on Windows: left in the temp folder.
++    }
++  }
++}
++
++export async function runSmokeTest(win: BrowserWindow): Promise<void> {
++  try {
++    const rendered: unknown = await win.webContents.executeJavaScript(`new Promise((resolve) => {
++      const start = Date.now();
++      (function check() {
++        if (document.querySelector(".sidebar, .welcome") && typeof window.api?.getState === "function") resolve(true);
++        else if (Date.now() - start > 5000) resolve(false);
++        else setTimeout(check, 50);
++      })();
++    })`);
++    if (rendered !== true) throw new Error("neither the sidebar nor the Welcome screen rendered");
++    await smokeRuns();
++    const image = await win.webContents.capturePage();
++    if (image.isEmpty()) throw new Error("captured an empty page");
++    const out = path.join(tmpdir(), "void-smoke.png");
++    writeFileSync(out, image.toPNG());
++    console.log(`smoke test passed; screenshot: ${out}`);
++    app.exit(0);
++  } catch (err) {
++    console.error(`smoke test failed: ${err instanceof Error ? err.message : String(err)}`);
++    app.exit(1);
++  }
++}
+diff --git a/apps/desktop/src/renderer/settings/AccountSettings.tsx b/apps/desktop/src/renderer/settings/AccountSettings.tsx
+index 8b26ce0f3..63f5d4f91 100644
+--- a/apps/desktop/src/renderer/settings/AccountSettings.tsx
++++ b/apps/desktop/src/renderer/settings/AccountSettings.tsx
+@@ -1,3 +1,4 @@
++import type { SetupState } from "../../shared/types";
+ import { useQuery } from "@tanstack/react-query";
+ import { Unlink } from "lucide-react";
+ import { api } from "../api";
+@@ -26,6 +27,16 @@ function farewell(name: string | undefined): string {
+   return running > 0 ? `${bye} Note that this will stop your ${running} running ${running === 1 ? "session" : "sessions"}.` : bye;
+ }
+ 
++/** The Void account's email and its Sign out; signed out (inside a host app), only that it is. */
++function EmailSetting({ setup, onSignOut }: { setup: SetupState | undefined; onSignOut: () => void }) {
++  if (setup?.signedOut) return <Setting label="Email" value="Not signed in" />;
++  return (
++    <Setting label="Email" value={setup ? (setup.email ?? "Signed in") : ""}>
++      <button type="button" className="button" disabled={!setup} onClick={onSignOut}>Sign out</button>
++    </Setting>
++  );
++}
++
+ /**
+  * Settings › Account: the Void account; GitHub (the GitHub CLI here and the account linked, as one). `me`: the account's name,
+  * as the team sees it (null, Void's servers not reached: its email's first part, as the cloud's own stand-in is).
+@@ -56,9 +67,7 @@ export function AccountSettings({ me }: { me: string | null }) {
+   return (
+     <>
+       {/* Its row from the first frame, the email (its value, by its name) once it's read: nothing under it moves as it comes. */}
+-      <Setting label="Email" value={setup ? (setup.email ?? "Signed in") : ""}>
+-        <button type="button" className="button" disabled={!setup} onClick={signOut}>Sign out</button>
+-      </Setting>
++      <EmailSetting setup={setup} onSignOut={signOut} />
+       {/* Its row from the first frame, what it is once both are read: it never says one thing, then another. */}
+       <Setting label="GitHub" value={known ? github : ""}>
+         {known && (connected ? (
+diff --git a/apps/desktop/src/shared/types.ts b/apps/desktop/src/shared/types.ts
+index 5bd9ad4d8..cde1f0b20 100644
+--- a/apps/desktop/src/shared/types.ts
++++ b/apps/desktop/src/shared/types.ts
+@@ -315,6 +315,8 @@ export interface GitHubAccount {
+ export interface SetupState {
+   /** The Void account signed in: its email (null if it has none); null, signed out. */
+   email: string | null;
++  /** No account at all, the app showing all the same (inside a host app, where it's optional). */
++  signedOut?: true;
+   /** Step 3, AI connections, is done on this computer (where the app has it: plugins/ConnectStep.tsx). */
+   connectionsDone: boolean;
+   /** It shows, rather than the app: signed out, or not gone through on this computer yet. */

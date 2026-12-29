@@ -225,6 +225,18 @@ export interface INativeSystemWideKeybindingResult {
 	readonly failed: string[];
 }
 
+/** Kodia: what Void takes of Kodia's settings (Void's hostSettings.ts). */
+export type IVoidHostProvider = { from: string } & (
+	| { kind: 'key'; provider: string; key: string }
+	| { kind: 'custom'; name: string; baseURL: string; key: string; models: string[] }
+);
+export interface IVoidHostSettings {
+	providers: IVoidHostProvider[];
+	model: { from: string; provider?: string; model: string } | null;
+	autoApprove: boolean;
+	theme: 'light' | 'dark' | 'system';
+}
+
 export interface ICommonNativeHostService {
 
 	readonly _serviceBrand: undefined;
@@ -278,6 +290,8 @@ export interface ICommonNativeHostService {
 	openWindow(toOpen: IWindowOpenable[], options?: IOpenWindowOptions): Promise<void>;
 
 	openAgentsWindow(options?: IOpenAgentsWindowOptions): Promise<void>;
+	/** Kodia: Kodia's AI settings, for Void's window. */
+	setVoidSettings(settings: IVoidHostSettings): Promise<void>;
 
 	/**
 	 * Registers this window's set of system-wide (OS global) keybindings with the main process,

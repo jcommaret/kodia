@@ -29,6 +29,12 @@ suite('Dialog', () => {
 		assert.ok(detailsToCopy.includes('Kodia Version: 2.4.3'));
 	});
 
+	test('shows the embedded Void version only when there is one', () => {
+		const productService: IProductService = { _serviceBrand: undefined, ...product };
+		assert.ok(createNativeAboutDialogDetails(productService, '0.2.80').details.endsWith('Void Version: 0.2.80'));
+		assert.ok(!createNativeAboutDialogDetails(productService).details.includes('Void Version'));
+	});
+
 	test('omits Copilot runtime versions', () => {
 		const { details } = getDetails('2.4.3');
 		assert.ok(!details.includes('@github/copilot'));

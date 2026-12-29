@@ -7,7 +7,7 @@ import { fromNow } from '../../../base/common/date.js';
 import { localize } from '../../../nls.js';
 import { IProductService } from '../../product/common/productService.js';
 
-export function createNativeAboutDialogDetails(productService: IProductService): { title: string; details: string; detailsToCopy: string } {
+export function createNativeAboutDialogDetails(productService: IProductService, embeddedVoidVersion?: string): { title: string; details: string; detailsToCopy: string } {
 	// Use the Kodia version from productService
 	const voidVersion = productService.voidVersion || '1.5.0';
 	let version = productService.version;
@@ -18,13 +18,15 @@ export function createNativeAboutDialogDetails(productService: IProductService):
 	}
 
 	const getDetails = (useAgo: boolean): string => {
-		return localize('aboutDetail',
+		const details = localize('aboutDetail',
 			"Version: {0}\nKodia Version: {1}\nCommit: {2}\nDate: {3}",
 			version,
 			voidVersion,
 			productService.commit || 'Unknown',
 			productService.date ? `${productService.date}${useAgo ? ' (' + fromNow(new Date(productService.date), true) + ')' : ''}` : 'Unknown'
 		);
+		// Kodia: the version of the Void app Kodia loads, when it loads one
+		return embeddedVoidVersion ? `${details}\n${localize('aboutVoidVersion', "Void Version: {0}", embeddedVoidVersion)}` : details;
 	};
 
 	const details = getDetails(true);

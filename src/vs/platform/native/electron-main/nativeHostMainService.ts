@@ -5,13 +5,14 @@
 
 import * as fs from 'fs';
 import { exec } from 'child_process';
+import { createRequire } from 'module';
 import { app, BrowserWindow, clipboard, contentTracing, Display, Menu, MessageBoxOptions, MessageBoxReturnValue, Notification, OpenDevToolsOptions, OpenDialogOptions, OpenDialogReturnValue, powerMonitor, powerSaveBlocker, SaveDialogOptions, SaveDialogReturnValue, screen, shell, systemPreferences, webContents } from 'electron';
 import { arch, cpus, freemem, loadavg, platform, release, totalmem, type } from 'os';
 import { promisify } from 'util';
 import { memoize } from '../../../base/common/decorators.js';
 import { Emitter, Event } from '../../../base/common/event.js';
 import { Disposable, DisposableMap, DisposableStore, toDisposable } from '../../../base/common/lifecycle.js';
-import { matchesSomeScheme, Schemas } from '../../../base/common/network.js';
+import { FileAccess, matchesSomeScheme, Schemas } from '../../../base/common/network.js';
 import { dirname, join, posix, resolve, win32 } from '../../../base/common/path.js';
 import { isLinux, isMacintosh, isWindows } from '../../../base/common/platform.js';
 import { AddFirstParameterToFunctions, hasKey } from '../../../base/common/types.js';
@@ -27,9 +28,10 @@ import { IEnvironmentMainService } from '../../environment/electron-main/environ
 import { createDecorator, IInstantiationService } from '../../instantiation/common/instantiation.js';
 import { ILifecycleMainService, IRelaunchOptions } from '../../lifecycle/electron-main/lifecycleMainService.js';
 import { ILogService } from '../../log/common/log.js';
-import { FocusMode, IApplicationBadge, ICommonNativeHostService, INativeHostOptions, INativeSystemWideKeybinding, INativeSystemWideKeybindingResult, INativeZipFile, INativeZipOptions, IOpenAgentsWindowOptions, IOSProperties, IOSProxy, IOSProxyConfig, IOSStatistics, IStartTracingOptions, IToastOptions, IToastResult, PowerSaveBlockerType, SystemIdleState, ThermalState } from '../common/native.js';
+import { FocusMode, IApplicationBadge, ICommonNativeHostService, INativeHostOptions, INativeSystemWideKeybinding, INativeSystemWideKeybindingResult, INativeZipFile, INativeZipOptions, IOpenAgentsWindowOptions, IVoidHostSettings, IOSProperties, IOSProxy, IOSProxyConfig, IOSStatistics, IStartTracingOptions, IToastOptions, IToastResult, PowerSaveBlockerType, SystemIdleState, ThermalState } from '../common/native.js';
 import { IGlobalKeybindingsMainService } from '../../globalKeybindings/electron-main/globalKeybindingsMainService.js';
 import { IGPUProcessMainService } from '../../gpu/electron-main/gpuProcessMainService.js';
+import { IProtocolMainService } from '../../protocol/electron-main/protocol.js';
 import { IProductService } from '../../product/common/productService.js';
 import { IPartsSplash } from '../../theme/common/themeService.js';
 import { IThemeMainService } from '../../theme/electron-main/themeMainService.js';
@@ -77,7 +79,8 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 		@IProxyAuthService private readonly proxyAuthService: IProxyAuthService,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IGlobalKeybindingsMainService private readonly globalKeybindingsMainService: IGlobalKeybindingsMainService,
-		@IGPUProcessMainService gpuProcessMainService: IGPUProcessMainService
+		@IGPUProcessMainService gpuProcessMainService: IGPUProcessMainService,
+		@IProtocolMainService private readonly protocolMainService: IProtocolMainService
 	) {
 		super();
 
@@ -326,6 +329,16 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 	}
 
 	async openAgentsWindow(windowId: number | undefined, options?: IOpenAgentsWindowOptions): Promise<void> {
+		// Kodia: once built (build/void), the Void app's window takes the Agents window's place; KODIA_VOID_APP loads another build.
+		const voidApp = process.env['KODIA_VOID_APP'] || join(this.environmentMainService.appRoot, '.build', 'void', 'apps', 'desktop');
+		if (await Promises.exists(join(voidApp, 'dist', 'main', 'main.js'))) {
+			await this.openVoidWindow(voidApp).catch(error => {
+				this.logService.error('Kodia: could not open', error);
+				throw error;
+			});
+			return;
+		}
+
 		const windows = await this.windowsMainService.openAgentsWindow({
 			context: OpenContext.API,
 			contextWindowId: windowId,
@@ -333,6 +346,38 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 		}, options?.folderUri ? URI.revive(options.folderUri) : undefined, options?.sessionResource ? URI.revive(options.sessionResource) : undefined, options?.source, options?.folderUriIsDefault, options?.draft, options?.onboardingSessionResource ? URI.revive(options.onboardingSessionResource) : undefined);
 		if (windows.length > 0) {
 			windows[0].focus();
+		}
+	}
+
+	private voidSettings: IVoidHostSettings | undefined;
+	private voidMain: { openWindow(): Promise<void>; applySettings(settings: IVoidHostSettings): Promise<void> } | undefined;
+
+	async setVoidSettings(windowId: number | undefined, settings: IVoidHostSettings): Promise<void> {
+		this.voidSettings = settings;
+		await this.voidMain?.applySettings(settings);
+	}
+
+	private async openVoidWindow(voidApp: string): Promise<void> {
+		this.protocolMainService.addValidFileRoot(join(voidApp, 'dist', 'renderer'));
+		(globalThis as { voidHost?: { pageUrl: (file: string) => string; packaged: boolean } }).voidHost = {
+			packaged: this.environmentMainService.isBuilt,
+			pageUrl: file => FileAccess.uriToBrowserUri(URI.file(file)).toString(true)
+		};
+		// Kodia's main process has a global AMD `define`, which would have Void's UMD dependencies (tslib) export nothing to
+		// `require`: hidden while Void loads.
+		const amd = globalThis as { define?: unknown };
+		const define = amd.define;
+		amd.define = undefined;
+		let voidMain: NonNullable<NativeHostMainService['voidMain']>;
+		try {
+			voidMain = createRequire(import.meta.url)(join(voidApp, 'dist', 'main', 'main.js'));
+		} finally {
+			amd.define = define;
+		}
+		await voidMain.openWindow();
+		this.voidMain = voidMain;
+		if (this.voidSettings) {
+			await voidMain.applySettings(this.voidSettings);
 		}
 	}
 

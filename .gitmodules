@@ -1,0 +1,3 @@
+[submodule "void-app"]
+	path = void-app
+	url = https://github.com/voideditor/void.git

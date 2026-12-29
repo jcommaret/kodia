@@ -134,7 +134,11 @@ protocol.registerSchemesAsPrivileged([
 	{
 		scheme: 'vscode-managed-remote-resource',
 		privileges: { secure: true, supportFetchAPI: true, corsEnabled: true }
-	}
+	},
+	// Void spike: its schemes, which can only be registered here, before the app is ready.
+	{ scheme: 'void-widget', privileges: { standard: true, secure: true } },
+	{ scheme: 'void-file', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+	{ scheme: 'void-chat-image', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }
 ]);
 perf.mark('code/didRegisterSchemesAsPrivileged');
 

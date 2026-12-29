@@ -4,6 +4,7 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE.txt for more information.
  *--------------------------------------------------------------------------------------*/
 
+import type { ModelsDevFactsOfModel } from './modelsDev.js';
 import { defaultModelsOfProvider, defaultProviderSettings, StoredModelOverrides, VoidStaticModelInfo } from './modelCapabilities.js';
 import { ToolApprovalType } from './toolsServiceTypes.js';
 import { InstructionsFramework } from './instructionsFrameworks.js';
@@ -64,6 +65,7 @@ type CommonProviderSettings = {
 	models: VoidStatefulModelInfo[],
 	displayName?: string, // Kodia: the name the user gave an OpenAI-compatible provider
 	preset?: OpenAICompatiblePresetId, // Kodia: the preset an OpenAI-compatible provider was added from (9router...)
+	modelsDev?: ModelsDevFactsOfModel, // Kodia: what models.dev says of these models (modelsDev.ts)
 }
 
 export type SettingsAtProvider<providerName extends BuiltinProviderName> = CustomProviderSettings<providerName> & CommonProviderSettings

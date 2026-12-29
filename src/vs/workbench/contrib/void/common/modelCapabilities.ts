@@ -3,6 +3,7 @@
  *  Licensed under the Apache License, Version 2.0. See LICENSE.txt for more information.
  *--------------------------------------------------------------------------------------*/
 
+import { capabilitiesOfModelsDevFacts, ModelsDevFactsOfModel } from './modelsDev.js';
 import { FeatureName, ModelSelectionOptions, OverridesOfModel, SettingsOfProvider } from './voidSettingsTypes.js';
 import { BuiltinProviderName, builtinProviderNameOf, ProviderName } from './providerNames.js';
 import { LLMUsage } from './sendLLMMessageTypes.js';
@@ -2171,6 +2172,7 @@ const modelSettingsOfProvider: { [providerName in BuiltinProviderName]: VoidStat
 // with the capabilities the API gave. They're saved with the provider's models in the settings, which every request
 // carries to the main process: the settings service sets them here in the renderer, and sendLLMMessage in the main process.
 let detectedModelOptions: { [providerName in ProviderName]?: { [modelName: string]: Partial<VoidStaticModelInfo> } } = {};
+let modelsDevFacts: { [providerName in ProviderName]?: ModelsDevFactsOfModel } = {};
 export const setDetectedModelOptions = (settingsOfProvider: SettingsOfProvider) => {
 	const options: typeof detectedModelOptions = {};
 	for (const providerName of Object.keys(settingsOfProvider) as ProviderName[]) {
@@ -2179,13 +2181,31 @@ export const setDetectedModelOptions = (settingsOfProvider: SettingsOfProvider) 
 		}
 	}
 	detectedModelOptions = options;
+	modelsDevFacts = Object.fromEntries((Object.keys(settingsOfProvider) as ProviderName[]).map(p => [p, settingsOfProvider[p]?.modelsDev]));
 }
 
-// returns the capabilities and the adjusted modelName if it was a fallback
+// returns the capabilities and the adjusted modelName if it was a fallback. What models.dev says of the model goes over
+// Kodia's catalog, what its provider's API says over that, and the user's overrides over all.
 export const getModelCapabilities = (
 	providerName: ProviderName,
 	modelName: string,
 	overridesOfModel: OverridesOfModel | undefined
+): ReturnType<typeof builtinModelCapabilities> => {
+	const builtin = builtinModelCapabilities(providerName, modelName)
+	const overrides = overridesAsCapabilities(overridesOfModel?.[providerName]?.[modelName]);
+	const facts = modelsDevFacts[providerName]?.[modelName]
+	// a retired model sent as its replacement isn't the one models.dev describes
+	if (!facts || builtin.modelName !== modelName) return { ...builtin, ...overrides }
+
+	const fromFacts = capabilitiesOfModelsDevFacts(builtinProviderNameOf(providerName), facts, builtin, builtin.isUnrecognizedModel)
+	const isCatalogModel = Object.keys(modelSettingsOfProvider[builtinProviderNameOf(providerName)].modelOptions).some(m => m.toLowerCase() === modelName.toLowerCase())
+	const detected = isCatalogModel ? undefined : detectedModelOptions[providerName]?.[modelName]
+	return { ...builtin, ...fromFacts, ...detected, ...overrides, modelName, recognizedModelName: builtin.recognizedModelName ?? modelName, isUnrecognizedModel: false }
+}
+
+const builtinModelCapabilities = (
+	providerName: ProviderName,
+	modelName: string,
 ): VoidStaticModelInfo & (
 	| { modelName: string; recognizedModelName: string; isUnrecognizedModel: false }
 	| { modelName: string; recognizedModelName?: undefined; isUnrecognizedModel: true }
@@ -2196,15 +2216,12 @@ export const getModelCapabilities = (
 	// an OpenAI-compatible provider the user added is one more 'openAICompatible', with its own overrides and detected models
 	const { modelOptions, modelOptionsFallback } = modelSettingsOfProvider[builtinProviderNameOf(providerName)]
 
-	// Get any override settings for this model
-	const overrides = overridesAsCapabilities(overridesOfModel?.[providerName]?.[modelName]);
-
 	// search model options object directly first
 	for (const modelName_ in modelOptions) {
 		const lowercaseModelName_ = modelName_.toLowerCase()
 		if (lowercaseModelName === lowercaseModelName_) {
 			// spread the catalog entry under its own key: the user's spelling may differ in case
-			return { ...modelOptions[modelName_], ...overrides, modelName, recognizedModelName: modelName_, isUnrecognizedModel: false };
+			return { ...modelOptions[modelName_], modelName, recognizedModelName: modelName_, isUnrecognizedModel: false };
 		}
 	}
 
@@ -2214,19 +2231,19 @@ export const getModelCapabilities = (
 		const known = modelOptionsFallback(modelName);
 		// a local server only says a model's context window: a name Kodia doesn't know is still a model it doesn't know
 		if (!known && Object.keys(detected).every(key => key === 'contextWindow')) {
-			return { ...defaultModelOptions, supportsVision: looksLikeVisionModel(lowercaseModelName), ...detected, ...overrides, modelName, isUnrecognizedModel: true };
+			return { ...defaultModelOptions, supportsVision: looksLikeVisionModel(lowercaseModelName), ...detected, modelName, isUnrecognizedModel: true };
 		}
 		const fromName = known ?? { ...defaultModelOptions, supportsVision: looksLikeVisionModel(lowercaseModelName) };
-		return { ...fromName, ...detected, ...overrides, modelName, recognizedModelName: modelName, isUnrecognizedModel: false };
+		return { ...fromName, ...detected, modelName, recognizedModelName: modelName, isUnrecognizedModel: false };
 	}
 
 	const result = modelOptionsFallback(modelName)
 	if (result) {
-		return { ...result, ...overrides, modelName: result.modelName, isUnrecognizedModel: false };
+		return { ...result, modelName: result.modelName, isUnrecognizedModel: false };
 	}
 
 	// an unknown family can still be a known kind of vision model (llava, moondream, minicpm-v...)
-	return { modelName, ...defaultModelOptions, supportsVision: looksLikeVisionModel(modelName.toLowerCase()), ...overrides, isUnrecognizedModel: true };
+	return { modelName, ...defaultModelOptions, supportsVision: looksLikeVisionModel(modelName.toLowerCase()), isUnrecognizedModel: true };
 }
 
 // Dollars for one request. `cost` is per million tokens; cache rates fall back to the input rate

@@ -84,6 +84,7 @@ import './mlxWorkbenchContrib.js'
 
 // the models providers' APIs list that Kodia's catalog doesn't have (OpenRouter's free models), detected daily
 import './providerModelsContrib.js'
+import './modelsDevContrib.js'
 
 // the OpenAI-compatible providers of a preset: their models, and 9router started with its API key
 import './openAICompatiblePresetsContrib.js'

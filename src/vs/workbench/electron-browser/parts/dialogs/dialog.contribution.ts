@@ -111,14 +111,17 @@ export class DialogHandlerContribution extends Disposable implements IWorkbenchC
 
 	// Kodia: read from the embedded app's own package.json (build/void)
 	private async embeddedVoidVersion(): Promise<string | undefined> {
-		try {
-			const voidApp = (await process.shellEnv())['KODIA_VOID_APP'];
-			const root = voidApp ? URI.file(voidApp) : joinPath(URI.file(this.environmentService.appRoot), '.build', 'void', 'apps', 'desktop');
-			const content = await this.fileService.readFile(joinPath(root, 'package.json'));
-			return JSON.parse(content.value.toString()).version;
-		} catch {
-			return undefined;
+		const appRoot = URI.file(this.environmentService.appRoot);
+		const given = (await process.shellEnv())['KODIA_VOID_APP'];
+		const roots = [...(given ? [URI.file(given)] : []), joinPath(appRoot, 'void', 'apps', 'desktop'), joinPath(appRoot, '.build', 'void', 'apps', 'desktop')];
+		for (const root of roots) {
+			try {
+				return JSON.parse((await this.fileService.readFile(joinPath(root, 'package.json'))).value.toString()).version;
+			} catch {
+				// not this one
+			}
 		}
+		return undefined;
 	}
 
 	private get useCustomDialog(): boolean {

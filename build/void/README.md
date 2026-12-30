@@ -10,4 +10,5 @@ Kodia then opens it from "Chat: Open Agents Window". Without the build, that com
 
 To move to a newer Void: check out the commit in `void-app`, redo `host.patch` where it no longer applies, build, try.
 
-Not done: the packaged Kodia (kodia-builder) does not include Void yet.
+`build/void/package.sh <resources/app>` puts it into a packaged Kodia, before signing (kodia-builder calls it on macOS;
+not yet on Windows and Linux). The Claude Code and Codex bundled with Void are left out: it uses the installed ones.

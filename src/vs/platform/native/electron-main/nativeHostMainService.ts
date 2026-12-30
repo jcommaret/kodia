@@ -330,8 +330,17 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 
 	async openAgentsWindow(windowId: number | undefined, options?: IOpenAgentsWindowOptions): Promise<void> {
 		// Kodia: once built (build/void), the Void app's window takes the Agents window's place; KODIA_VOID_APP loads another build.
-		const voidApp = process.env['KODIA_VOID_APP'] || join(this.environmentMainService.appRoot, '.build', 'void', 'apps', 'desktop');
-		if (await Promises.exists(join(voidApp, 'dist', 'main', 'main.js'))) {
+		// packaged with Kodia (build/void/package.sh), else built from source (build/void/build.sh)
+		const { appRoot } = this.environmentMainService;
+		const voidApps = [process.env['KODIA_VOID_APP'], join(appRoot, 'void', 'apps', 'desktop'), join(appRoot, '.build', 'void', 'apps', 'desktop')];
+		let voidApp: string | undefined;
+		for (const candidate of voidApps) {
+			if (candidate && await Promises.exists(join(candidate, 'dist', 'main', 'main.js'))) {
+				voidApp = candidate;
+				break;
+			}
+		}
+		if (voidApp) {
 			await this.openVoidWindow(voidApp).catch(error => {
 				this.logService.error('Kodia: could not open', error);
 				throw error;
@@ -360,7 +369,8 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
 	private async openVoidWindow(voidApp: string): Promise<void> {
 		this.protocolMainService.addValidFileRoot(join(voidApp, 'dist', 'renderer'));
 		(globalThis as { voidHost?: { pageUrl: (file: string) => string; packaged: boolean } }).voidHost = {
-			packaged: this.environmentMainService.isBuilt,
+			// Kodia lays Void out as a checkout, packaged or not: that is where Void must look for its files
+			packaged: false,
 			pageUrl: file => FileAccess.uriToBrowserUri(URI.file(file)).toString(true)
 		};
 		// Kodia's main process has a global AMD `define`, which would have Void's UMD dependencies (tslib) export nothing to

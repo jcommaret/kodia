@@ -1,5 +1,5 @@
 diff --git a/apps/desktop/src/main/account.ts b/apps/desktop/src/main/account.ts
-index d7ad691b3..1bdcad885 100644
+index d7ad691b3..d701fef25 100644
 --- a/apps/desktop/src/main/account.ts
 +++ b/apps/desktop/src/main/account.ts
 @@ -9,6 +9,7 @@ import type { Database, Device } from "./cloudRows";
@@ -10,7 +10,20 @@ index d7ad691b3..1bdcad885 100644
  import { appWindow, emit, type Handlers } from "./ipc";
  import { fakeEncryptor, safeStorageEncryptor, type Encryptor } from "./secrets";
  import { jsonFile, readJson, writeJson } from "./store";
-@@ -416,10 +417,11 @@ export async function registerSetup(dir: string, sessions: { stop: () => void; a
+@@ -130,9 +131,10 @@ function keptUser(kept: string | null): { id: string; email?: string } | null {
+   return "email" in u && typeof u.email === "string" ? { id: u.id, email: u.email } : { id: u.id };
+ }
+ 
+-/** Its session kept in account.json, encrypted, so it survives restarts. */
++/** Its session kept in account.json (a host's, account-host.json), encrypted, so it survives restarts. */
+ function supabase(dir: string, encryptor: Encryptor) {
+-  const kept = jsonFile<Partial<Record<string, string>>>(() => path.join(dir, "account.json"), () => ({}));
++  // A host's Keychain key is its own, not Void's: it can't read the installed app's session, and mustn't write over it.
++  const kept = jsonFile<Partial<Record<string, string>>>(() => path.join(dir, host ? "account-host.json" : "account.json"), () => ({}));
+   const url = process.env.VOID_SUPABASE_URL || SUPABASE_URL;
+   // The name Supabase gives the session by default (sb-<project>-auth-token), given here to read it back (user).
+   const storageKey = `sb-${new URL(url).hostname.split(".")[0]}-auth-token`;
+@@ -416,10 +418,11 @@ export async function registerSetup(dir: string, sessions: { stop: () => void; a
    let dark = false;
    const state = async (): Promise<SetupState> => {
      const account = await currentAccount();
@@ -64,6 +77,41 @@ index d56b2bcbc..ace143501 100644
    });
    return {
      getTheme: () => nativeTheme.themeSource,
+diff --git a/apps/desktop/src/main/boardKnown.ts b/apps/desktop/src/main/boardKnown.ts
+index 230b13ad5..ead665be3 100644
+--- a/apps/desktop/src/main/boardKnown.ts
++++ b/apps/desktop/src/main/boardKnown.ts
+@@ -3,18 +3,28 @@
+ // of its chats (state.ts, renderer/queries.ts ofTeam). So none is read till it's known, however long that takes, the window
+ // loading meanwhile (the user's call, Dec 23: "it should show as loading until it gets everything it needs").
+ 
++import { host } from "./host";
++
+ let known = (): boolean => true;
++/** Signed out inside a host app, where the account is optional: the board shows, with no team to wait for. */
++let nobody = false;
+ const waiting: (() => void)[] = [];
+ 
+ /** How to tell whether it's known, now or any time after: cloud.ts gives it. */
+ export const boardKnownWhen = (check: () => boolean): void => void (known = check);
+ 
++/** The team session reached (cloud.ts), given back; reached with none, nobody's signed in; `null`, not reached yet. */
++export function nobodyIn<T>(reached: { opened: T | null } | null): T | null {
++  nobody = !!host && reached?.opened === null;
++  return reached?.opened ?? null;
++}
++
+ /** It may be known now: what waited for it goes on, if so. */
+ export function boardFound(): void {
+-  if (known()) for (const go of waiting.splice(0)) go();
++  if (known() || nobody) for (const go of waiting.splice(0)) go();
+ }
+ 
+ /** Once it's known. */
+ export async function firstBoard(): Promise<void> {
+-  while (!known()) await new Promise<void>((go) => waiting.push(go));
++  while (!known() && !nobody) await new Promise<void>((go) => waiting.push(go));
+ }
 diff --git a/apps/desktop/src/main/cli-agents/claude-code.ts b/apps/desktop/src/main/cli-agents/claude-code.ts
 index 866d7ef00..e2a4ca186 100644
 --- a/apps/desktop/src/main/cli-agents/claude-code.ts
@@ -112,6 +160,45 @@ index a4a848e83..cd1102955 100644
    try {
      const vendor = path.join(path.dirname(createRequire(require.resolve("@openai/codex/package.json")).resolve(`@openai/codex-${process.platform}-${process.arch}/package.json`)), "vendor");
      return fs.readdirSync(vendor).map((target) => path.join(vendor, target, "bin", name)).find((file) => fs.existsSync(file)) ?? null;
+diff --git a/apps/desktop/src/main/cloud.ts b/apps/desktop/src/main/cloud.ts
+index 9061feff9..fedc199db 100644
+--- a/apps/desktop/src/main/cloud.ts
++++ b/apps/desktop/src/main/cloud.ts
+@@ -7,7 +7,7 @@ import type { CloudState, RemoteTask, Team } from "../shared/types";
+ import { cloudClient, currentAccount, ok, onAccountChange, registerDevice, type Cloud, type TaskRow } from "./account";
+ import { followInbox, registerInbox } from "./chatInbox";
+ import { installId, track, trackJoined } from "./analytics";
+-import { boardFound, boardKnownWhen } from "./boardKnown";
++import { boardFound, boardKnownWhen, nobodyIn } from "./boardKnown";
+ import { forgetSent, gitHubProjects, isSent, sendShared, sentRanks, why, type Deps, type Session } from "./cloudSync";
+ import { followBoard, readBoard, type Shared } from "./remoteBoard";
+ import { keptFile, readKept, type Kept } from "./cloudKept";
+@@ -146,13 +146,12 @@ function forgetBoard() {
+   rmSync(keptPath(), { force: true });
+ }
+ 
+-/** Stop using the old account synchronously. A switch or login already queued may be
+- * waiting for a slow response, and the old account may no longer be reachable. The same account
+- * in again (as the app starts, offline too) is no change: its board stays, reached as it was. */
++/** Stop using the old account synchronously: a switch or login already queued may be waiting for a slow response, and the old account
++ * may no longer be reachable. The same account in again (as the app starts, offline too) is no change: its board stays, reached as it was. */
+ function accountChanged(account?: string | null) {
+   if (account && account === (session?.me.id ?? kept?.account)) return;
+   const version = ++accountVersion;
+-  session = null;
++  session = nobodyIn(null);
+   forgetSent(true);
+   followInbox(null);
+   clearTimeout(retryOpening);
+@@ -185,7 +184,7 @@ async function startAgain(version = accountVersion): Promise<void> {
+     },
+   );
+   if (version !== accountVersion) return;
+-  session = reached?.opened ?? null;
++  session = nobodyIn(reached);
+   if (session) kept = null;
+   if (session?.current) {
+     await stampTeam(session.current, version);
 diff --git a/apps/desktop/src/main/data.ts b/apps/desktop/src/main/data.ts
 index e21843c5b..222913c73 100644
 --- a/apps/desktop/src/main/data.ts
@@ -601,7 +688,7 @@ index 000000000..ae897dc11
 +  }
 +}
 diff --git a/apps/desktop/src/renderer/settings/AccountSettings.tsx b/apps/desktop/src/renderer/settings/AccountSettings.tsx
-index 8b26ce0f3..63f5d4f91 100644
+index 8b26ce0f3..b5282b7e3 100644
 --- a/apps/desktop/src/renderer/settings/AccountSettings.tsx
 +++ b/apps/desktop/src/renderer/settings/AccountSettings.tsx
 @@ -1,3 +1,4 @@
@@ -609,13 +696,19 @@ index 8b26ce0f3..63f5d4f91 100644
  import { useQuery } from "@tanstack/react-query";
  import { Unlink } from "lucide-react";
  import { api } from "../api";
-@@ -26,6 +27,16 @@ function farewell(name: string | undefined): string {
+@@ -26,6 +27,22 @@ function farewell(name: string | undefined): string {
    return running > 0 ? `${bye} Note that this will stop your ${running} running ${running === 1 ? "session" : "sessions"}.` : bye;
  }
  
-+/** The Void account's email and its Sign out; signed out (inside a host app), only that it is. */
++/** The Void account's email and its Sign out; signed out (inside a host app), its Sign in: getting started's account step. */
 +function EmailSetting({ setup, onSignOut }: { setup: SetupState | undefined; onSignOut: () => void }) {
-+  if (setup?.signedOut) return <Setting label="Email" value="Not signed in" />;
++  if (setup?.signedOut) {
++    return (
++      <Setting label="Email" value="Not signed in">
++        <button type="button" className="button" onClick={() => showGettingStarted(setup)}>Sign in</button>
++      </Setting>
++    );
++  }
 +  return (
 +    <Setting label="Email" value={setup ? (setup.email ?? "Signed in") : ""}>
 +      <button type="button" className="button" disabled={!setup} onClick={onSignOut}>Sign out</button>
@@ -626,7 +719,7 @@ index 8b26ce0f3..63f5d4f91 100644
  /**
   * Settings › Account: the Void account; GitHub (the GitHub CLI here and the account linked, as one). `me`: the account's name,
   * as the team sees it (null, Void's servers not reached: its email's first part, as the cloud's own stand-in is).
-@@ -56,9 +67,7 @@ export function AccountSettings({ me }: { me: string | null }) {
+@@ -56,9 +73,7 @@ export function AccountSettings({ me }: { me: string | null }) {
    return (
      <>
        {/* Its row from the first frame, the email (its value, by its name) once it's read: nothing under it moves as it comes. */}
@@ -637,6 +730,59 @@ index 8b26ce0f3..63f5d4f91 100644
        {/* Its row from the first frame, what it is once both are read: it never says one thing, then another. */}
        <Setting label="GitHub" value={known ? github : ""}>
          {known && (connected ? (
+diff --git a/apps/desktop/src/renderer/welcome/Welcome.tsx b/apps/desktop/src/renderer/welcome/Welcome.tsx
+index 2773fd32f..468b69c85 100644
+--- a/apps/desktop/src/renderer/welcome/Welcome.tsx
++++ b/apps/desktop/src/renderer/welcome/Welcome.tsx
+@@ -15,6 +15,8 @@ const connectStep = Object.values(import.meta.glob<{ ConnectStep: Connect }>("..
+  */
+ function firstStep(state: SetupState, connect: Connect | null) {
+   if (!state.email) return "account";
++  // Asked for from the app (Settings › Account, inside a host app): signing in is all of it.
++  if (!state.needed) return "done";
+   if (!connectStep || state.connectionsDone) return "done";
+   return connect ? "connections" : null;
+ }
+@@ -42,7 +44,7 @@ export function Welcome({ state: first, onDone }: { state: SetupState; onDone: (
+ 
+   return (
+     <WelcomeFrame className="welcome">
+-      {shown === "account" && <AccountStep suggestedEmail={state.suggestedEmail} onSignedIn={setState} />}
++      {shown === "account" && <AccountStep suggestedEmail={state.suggestedEmail} onSignedIn={setState} onDismiss={first.needed ? undefined : onDone} />}
+       {shown === "connections" && Connect && (
+         <div className="welcome-connections">
+           <Connect onDone={() => void api.finishConnections().then(setState, () => setState({ ...state, connectionsDone: true }))} />
+@@ -145,11 +147,11 @@ function useAccount(suggestedEmail: string | null, onSignedIn: (state: SetupStat
+ type Account = ReturnType<typeof useAccount>;
+ 
+ /** A new account's email is confirmed with a code emailed to it, as is a new password once it's forgotten. */
+-function AccountStep({ suggestedEmail, onSignedIn }: { suggestedEmail: string | null; onSignedIn: (state: SetupState) => void }) {
++function AccountStep({ suggestedEmail, onSignedIn, onDismiss }: { suggestedEmail: string | null; onSignedIn: (state: SetupState) => void; onDismiss: (() => void) | undefined }) {
+   const account = useAccount(suggestedEmail, onSignedIn);
+   const { view } = account;
+   if (view === "google") return <GoogleWaiting />;
+-  if (view === "log in" || view === "sign up") return <Entry account={account} form={view} />;
++  if (view === "log in" || view === "sign up") return <Entry account={account} form={view} onDismiss={onDismiss} />;
+   return <OneField account={account} view={view} />;
+ }
+ 
+@@ -163,7 +165,7 @@ function GoogleWaiting() {
+ }
+ 
+ /** Log in, or Sign up: with Google, or an email and a password. */
+-function Entry({ account, form }: { account: Account; form: Form }) {
++function Entry({ account, form, onDismiss }: { account: Account; form: Form; onDismiss: (() => void) | undefined }) {
+   const { email, setEmail, address, password, setPassword, busy, go, submit, askForCode, google, onSignedIn } = account;
+   const shape = FORMS[form];
+   const enter = async () => {
+@@ -190,6 +192,7 @@ function Entry({ account, form }: { account: Account; form: Form }) {
+         {shape.ask}
+         <button type="button" className="link" onClick={() => go(shape.other)}>{shape.instead}</button>
+       </p>
++      {onDismiss && <div className="welcome-links"><button type="button" className="button ghost" onClick={onDismiss}>Not now</button></div>}
+     </Step>
+   );
+ }
 diff --git a/apps/desktop/src/shared/types.ts b/apps/desktop/src/shared/types.ts
 index 5bd9ad4d8..cde1f0b20 100644
 --- a/apps/desktop/src/shared/types.ts

@@ -40,6 +40,8 @@ import { IStateService } from '../../state/node/state.js';
 import { AgentsWindowOpenSource, IAgentsWindowDraft, IAddRemoveFoldersRequest, INativeOpenFileRequest, INativeWindowConfiguration, IOpenEmptyWindowOptions, IPath, IPathsToWaitFor, isFileToOpen, isFolderToOpen, isWorkspaceToOpen, IWindowOpenable, IWindowSettings } from '../../window/common/window.js';
 import { CodeWindow } from './windowImpl.js';
 import { IOpenConfiguration, IOpenEmptyConfiguration, IWindowsCountChangedEvent, IWindowsMainService, OpenContext, getLastFocused } from './windows.js';
+import { findVoidApp, openVoidWindow } from './voidWindow.js';
+import { FocusMode } from '../../native/common/native.js';
 import { findWindowOnExtensionDevelopmentPath, findWindowOnFile, findWindowOnWorkspaceOrFolder } from './windowsFinder.js';
 import { IWindowState, WindowsStateHandler } from './windowsStateHandler.js';
 import { IRecent } from '../../workspaces/common/workspaces.js';
@@ -296,6 +298,16 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 	async openAgentsWindow(openConfig: IOpenConfiguration, folderUri?: URI, sessionResource?: URI, source?: AgentsWindowOpenSource, folderUriIsDefault = false, draft?: IAgentsWindowDraft, onboardingSessionResource?: URI): Promise<ICodeWindow[]> {
 		this.logService.trace('windowsManager#openAgentsWindow');
 
+		// Kodia: Void's window in its place; no Code window is opened, and what was to be sent to one is dropped.
+		const voidApp = await findVoidApp(this.environmentMainService.appRoot);
+		if (voidApp) {
+			await openVoidWindow(voidApp, root => this.protocolMainService.addValidFileRoot(root), () => this.showEditor()).catch(error => {
+				this.logService.error('Kodia: could not open Void', error);
+				throw error;
+			});
+			return [];
+		}
+
 		folderUri = await resolveAgentsWindowFolder(openConfig, folderUri, sessionResource, source, cli => this.doExtractPathsFromCLI(cli));
 
 		// Open in a new browser window with the agent sessions workspace
@@ -308,6 +320,17 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 		}
 
 		return windows;
+	}
+
+	/** Void's way back to Kodia's editor: the window last used, else a new empty one. */
+	private showEditor(): void {
+		const window = this.getLastActiveWindow();
+		if (window) {
+			window.focus({ mode: FocusMode.Force });
+		} else {
+			this.openEmptyWindow({ context: OpenContext.API })
+				.catch(error => this.logService.error('Kodia: could not open an editor window', error));
+		}
 	}
 
 	private async ensureAgentsWindow(openConfig: IOpenConfiguration): Promise<IOpenConfiguration> {
@@ -1036,6 +1059,9 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 
 					// Workspaces
 					if (lastSessionWindow.workspace) {
+						if (isEqual(lastSessionWindow.workspace.configPath, this.environmentMainService.agentSessionsWorkspace) && await findVoidApp(this.environmentMainService.appRoot)) {
+							return undefined;
+						}
 						const pathToOpen = await this.resolveOpenable({ workspaceUri: lastSessionWindow.workspace.configPath }, { remoteAuthority: lastSessionWindow.remoteAuthority, rejectTransientWorkspaces: true /* https://github.com/microsoft/vscode/issues/119695 */ });
 						if (isWorkspacePathToOpen(pathToOpen)) {
 							return pathToOpen;

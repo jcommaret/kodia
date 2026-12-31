@@ -166,6 +166,8 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 		const out = sourceFolderName;
 		const versionedResourcesFolder = util.getVersionedResourcesFolder(platform, commit!);
 
+		// Kodia: on macOS the Agents window is Void's (build/void/package.sh), so VS Code's (vs/sessions) isn't packaged.
+		const withoutSessions = platform === 'darwin';
 		const checksums = computeChecksums(out, [
 			'vs/base/parts/sandbox/electron-browser/preload.js',
 			'vs/workbench/workbench.desktop.main.js',
@@ -177,9 +179,9 @@ function packageTask(platform: string, arch: string, sourceFolderName: string, d
 			'vs/sessions/sessions.desktop.main.css',
 			'vs/sessions/electron-browser/sessions.html',
 			'vs/sessions/electron-browser/sessions.js'
-		]);
+		].filter(file => !withoutSessions || !file.startsWith('vs/sessions/')));
 
-		const src = gulp.src(out + '/**', { base: '.' })
+		const src = gulp.src([out + '/**', ...(withoutSessions ? [`!${out}/vs/sessions/**`] : [])], { base: '.' })
 			.pipe(rename(function (path) { path.dirname = path.dirname!.replace(new RegExp('^' + out), 'out'); }))
 			.pipe(util.setExecutableBit(['**/*.sh']));
 

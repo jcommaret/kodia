@@ -1093,20 +1093,20 @@ export class CodeApplication extends Disposable {
 
 		const agentSessionLink = parseExternalOpenSessionLinkUri(uri, this.productService.urlProtocol);
 		if (agentSessionLink) {
-			const windows = await windowsMainService.openAgentsWindow({
+			await windowsMainService.openAgentsWindow({
 				context: OpenContext.LINK,
 				cli: { ...this.environmentMainService.args },
 			}, undefined, agentSessionLink, AgentsWindowOpenSource.Link);
-			return windows.length > 0;
+			return true; // Void's window in its place gives back none
 		}
 
 		const newSessionLink = parseExternalAgentsWindowNewSessionLinkUri(uri, this.productService.urlProtocol);
 		if (newSessionLink) {
-			const windows = await windowsMainService.openAgentsWindow({
+			await windowsMainService.openAgentsWindow({
 				context: OpenContext.LINK,
 				cli: { ...this.environmentMainService.args },
 			}, newSessionLink.workspaceUri, undefined, AgentsWindowOpenSource.Link, false, newSessionLink.draft);
-			return windows.length > 0;
+			return true; // Void's window in its place gives back none
 		}
 
 		// Support 'workspace' URLs (https://github.com/microsoft/vscode/issues/124263)

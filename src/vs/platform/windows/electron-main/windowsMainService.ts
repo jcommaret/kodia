@@ -41,6 +41,7 @@ import { AgentsWindowOpenSource, IAgentsWindowDraft, IAddRemoveFoldersRequest, I
 import { CodeWindow } from './windowImpl.js';
 import { IOpenConfiguration, IOpenEmptyConfiguration, IWindowsCountChangedEvent, IWindowsMainService, OpenContext, getLastFocused } from './windows.js';
 import { findVoidApp, openVoidWindow } from './voidWindow.js';
+import { FocusMode } from '../../native/common/native.js';
 import { findWindowOnExtensionDevelopmentPath, findWindowOnFile, findWindowOnWorkspaceOrFolder } from './windowsFinder.js';
 import { IWindowState, WindowsStateHandler } from './windowsStateHandler.js';
 import { IRecent } from '../../workspaces/common/workspaces.js';
@@ -300,7 +301,7 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 		// Kodia: Void's window in its place; no Code window is opened, and what was to be sent to one is dropped.
 		const voidApp = await findVoidApp(this.environmentMainService.appRoot);
 		if (voidApp) {
-			await openVoidWindow(voidApp, root => this.protocolMainService.addValidFileRoot(root)).catch(error => {
+			await openVoidWindow(voidApp, root => this.protocolMainService.addValidFileRoot(root), () => this.showEditor()).catch(error => {
 				this.logService.error('Kodia: could not open Void', error);
 				throw error;
 			});
@@ -319,6 +320,17 @@ export class WindowsMainService extends Disposable implements IWindowsMainServic
 		}
 
 		return windows;
+	}
+
+	/** Void's way back to Kodia's editor: the window last used, else a new empty one. */
+	private showEditor(): void {
+		const window = this.getLastActiveWindow();
+		if (window) {
+			window.focus({ mode: FocusMode.Force });
+		} else {
+			this.openEmptyWindow({ context: OpenContext.API })
+				.catch(error => this.logService.error('Kodia: could not open an editor window', error));
+		}
 	}
 
 	private async ensureAgentsWindow(openConfig: IOpenConfiguration): Promise<IOpenConfiguration> {

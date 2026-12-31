@@ -37,9 +37,10 @@ export async function setVoidSettings(next: IVoidHostSettings): Promise<void> {
 	await loaded?.applySettings(next);
 }
 
-export async function openVoidWindow(voidApp: string, addValidFileRoot: (root: string) => void): Promise<void> {
+export async function openVoidWindow(voidApp: string, addValidFileRoot: (root: string) => void, showEditor: () => void): Promise<void> {
 	addValidFileRoot(join(voidApp, 'dist', 'renderer'));
-	(globalThis as { voidHost?: { pageUrl: (file: string) => string; packaged: boolean } }).voidHost = {
+	(globalThis as { voidHost?: { pageUrl: (file: string) => string; packaged: boolean; showEditor: () => void } }).voidHost = {
+		showEditor,
 		// Kodia lays Void out as a checkout, packaged or not: that is where Void must look for its files
 		packaged: false,
 		pageUrl: file => FileAccess.uriToBrowserUri(URI.file(file)).toString(true)

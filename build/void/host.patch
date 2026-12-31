@@ -1,5 +1,5 @@
 diff --git a/apps/desktop/src/main/account.ts b/apps/desktop/src/main/account.ts
-index d7ad691b3..d701fef25 100644
+index d7ad691b3..678bdd89d 100644
 --- a/apps/desktop/src/main/account.ts
 +++ b/apps/desktop/src/main/account.ts
 @@ -9,6 +9,7 @@ import type { Database, Device } from "./cloudRows";
@@ -33,7 +33,7 @@ index d7ad691b3..d701fef25 100644
      if (needed !== dark) nativeTheme.themeSource = needed ? "dark" : theme;
      dark = needed;
 -    return { email: account?.email ?? null, connectionsDone, needed, suggestedEmail };
-+    return { email: account?.email ?? null, connectionsDone, needed, suggestedEmail, ...(!account && { signedOut: true as const }) };
++    return { email: account?.email ?? null, connectionsDone, needed, suggestedEmail, ...(!account && { signedOut: true as const }), ...(host && { hosted: true as const }) };
    };
    const signedInState = async () => {
      sessions.allow();
@@ -256,7 +256,7 @@ index 879fb5715..807e9d46b 100644
   * Git, in `cwd`. Never taking a lock it doesn't need (GIT_OPTIONAL_LOCKS=0: a status or diff refreshing the index as it
 diff --git a/apps/desktop/src/main/host.ts b/apps/desktop/src/main/host.ts
 new file mode 100644
-index 000000000..84beca3cc
+index 000000000..2852fa710
 --- /dev/null
 +++ b/apps/desktop/src/main/host.ts
 @@ -0,0 +1,13 @@
@@ -264,7 +264,7 @@ index 000000000..84beca3cc
 +// the host's, and Void only opens its window (main.ts openWindow).
 +import { app } from "electron";
 +
-+type Host = { pageUrl: (file: string) => string; packaged: boolean };
++type Host = { pageUrl: (file: string) => string; packaged: boolean; showEditor: () => void };
 +
 +const isHost = (value: unknown): value is Host => typeof value === "object" && value !== null && "pageUrl" in value;
 +const given: unknown = Reflect.get(globalThis, "voidHost");
@@ -395,7 +395,7 @@ index f5e3bf047..8b546a3d3 100644
  
  /** The states loadState made: an answer with one sends only the threads the page doesn't have. */
 diff --git a/apps/desktop/src/main/main.ts b/apps/desktop/src/main/main.ts
-index ca37cc41b..c3f885d19 100644
+index ca37cc41b..3b1921d04 100644
 --- a/apps/desktop/src/main/main.ts
 +++ b/apps/desktop/src/main/main.ts
 @@ -1,6 +1,4 @@
@@ -457,7 +457,15 @@ index ca37cc41b..c3f885d19 100644
  watchFreezes();
  
  /**
-@@ -265,7 +264,7 @@ function setMenu(): void {
+@@ -234,6 +233,7 @@ async function handlers(analytics: Awaited<ReturnType<typeof registerAnalytics>>
+     },
+     // The page has drawn what it first shows (main.tsx): the window shows, and the chats the last quit cut off go on in it, those
+     // waiting for the connection once it's back.
++    showEditor: () => host?.showEditor(),
+     windowDrawn: () => {
+       const win = appWindow();
+       if (win && !hidden && !win.isVisible()) win.show();
+@@ -265,7 +265,7 @@ function setMenu(): void {
      },
    };
    // Hidden in the packaged app, where only the browser pane's pages have them (createWindow): its shortcut still works there.
@@ -466,7 +474,7 @@ index ca37cc41b..c3f885d19 100644
    const viewMenu: MenuItemConstructorOptions = {
      label: "View",
      submenu: [{ role: "reload" }, { role: "forceReload" }, devTools, separator, actualSize, { role: "zoomIn" }, { role: "zoomOut" }, separator, { role: "togglefullscreen" }],
-@@ -307,7 +306,7 @@ function createWindow(): BrowserWindow {
+@@ -307,7 +307,7 @@ function createWindow(): BrowserWindow {
      backgroundColor: windowBackground(),
      ...(process.platform === "darwin" ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 16, y: 14 } } : {}),
      // Developer tools open on the app's own page only when it's run from source.
@@ -475,7 +483,7 @@ index ca37cc41b..c3f885d19 100644
    });
    // Closing the last window quits on Windows and Linux. Keep it open until the user decides.
    if (process.platform !== "darwin") win.on("close", (event) => {
-@@ -341,63 +340,18 @@ function createWindow(): BrowserWindow {
+@@ -341,63 +341,18 @@ function createWindow(): BrowserWindow {
    handleShortcuts(win.webContents, false);
    registerAttachmentLinks(win);
    dictationWindow.watch(win);
@@ -544,7 +552,7 @@ index ca37cc41b..c3f885d19 100644
    if (!app.requestSingleInstanceLock()) app.exit(0);
    app.on("second-instance", (_event, argv) => {
      if (argv.includes(billingLink)) return openBillingSettings();
-@@ -413,20 +367,21 @@ if (process.platform === "win32") app.setAppUserModelId("com.void.desktop");
+@@ -413,20 +368,21 @@ if (process.platform === "win32") app.setAppUserModelId("com.void.desktop");
  // A site's browser tabs share a process (Chromium's process per site), as a site's pages are kept apart from other sites'
  // still: previews are all localhost's, and each had a renderer of its own, 80 MB or more (e2e/load.js: 28 previews took
  // 2.4 GB, 325 MB in one). The app's own page is a site of its own.
@@ -571,7 +579,7 @@ index ca37cc41b..c3f885d19 100644
    // First, so app_opened is the run's first event, and the account's if one's signed in.
    const analytics = await registerAnalytics(store.dir);
    await registerAccount(store.dir);
-@@ -437,7 +392,9 @@ void app.whenReady().then(async () => {
+@@ -437,7 +393,9 @@ void app.whenReady().then(async () => {
    await ensureNoProject().catch((err: unknown) => console.error("couldn't make No project:", err));
    // Earlier versions' default PR reviewers, still as they made them: gone (a new project starts with none).
    await dropOldDefaults().catch((err: unknown) => console.error("couldn't drop the old default PR bots:", err));
@@ -582,7 +590,7 @@ index ca37cc41b..c3f885d19 100644
    setMenu();
    createWindow();
    app.on("activate", () => {
-@@ -445,6 +402,21 @@ void app.whenReady().then(async () => {
+@@ -445,6 +403,21 @@ void app.whenReady().then(async () => {
    });
  });
  
@@ -604,7 +612,7 @@ index ca37cc41b..c3f885d19 100644
  // What the app started ends with it (children.ts): its terminals' shells first, waited for (node-pty's last calls must come
  // while it can take them), and usage data still to send; killed outright, the reaper stops the rest.
  let quitting = false;
-@@ -467,7 +439,8 @@ async function prepareQuit(): Promise<void> {
+@@ -467,7 +440,8 @@ async function prepareQuit(): Promise<void> {
    setImmediate(() => app.quit());
  }
  app.on("before-quit", (event) => {
@@ -614,7 +622,7 @@ index ca37cc41b..c3f885d19 100644
    event.preventDefault();
    if (quitting) return;
    quitting = true;
-@@ -483,7 +456,7 @@ const stopEverything = () => {
+@@ -483,7 +457,7 @@ const stopEverything = () => {
  };
  app.on("will-quit", stopEverything);
  process.on("exit", stopEverything);
@@ -687,6 +695,124 @@ index 000000000..ae897dc11
 +    app.exit(1);
 +  }
 +}
+diff --git a/apps/desktop/src/renderer/App.tsx b/apps/desktop/src/renderer/App.tsx
+index ef980ed5e..2a10d387c 100644
+--- a/apps/desktop/src/renderer/App.tsx
++++ b/apps/desktop/src/renderer/App.tsx
+@@ -1,4 +1,5 @@
+ import clsx from "clsx";
++import { EditorButton } from "./EditorButton";
+ import { Suspense, useMemo, useState, type ReactNode } from "react";
+ import { lazyWithPreload } from "react-lazy-with-preload";
+ import { Group, Panel, Separator, useDefaultLayout, useGroupRef, type Layout } from "react-resizable-panels";
+@@ -201,6 +202,7 @@ function PendingPage({ shell, view }: PageProps & { view: Extract<View, { kind:
+     <div className="page-pending">
+       <header className="bar page-title">
+         <span className="bar-title">{shell.makingProjects.find((p) => p.key === view.key)?.name ?? ""}</span>
++        <EditorButton />
+       </header>
+       <PageLoading label="Making it" whole />
+     </div>
+@@ -220,6 +222,7 @@ function ChatPage(props: PageProps & ChatProps) {
+       <header className="bar page-title">
+         <ChatTitle shell={shell} />
+         {taskRoot && <TaskFacts state={state} task={taskRoot} chat={shell.page ?? taskRoot} />}
++        <EditorButton />
+       </header>
+       <ChatRow {...props} />
+     </OpenAttachment.Provider>
+diff --git a/apps/desktop/src/renderer/BotPage.tsx b/apps/desktop/src/renderer/BotPage.tsx
+index 3a7246968..f48f895e0 100644
+--- a/apps/desktop/src/renderer/BotPage.tsx
++++ b/apps/desktop/src/renderer/BotPage.tsx
+@@ -1,4 +1,5 @@
+ import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
++import { EditorButton } from "./EditorButton";
+ import { ArrowUpRight, GitPullRequest, Trash2 } from "lucide-react";
+ import { Tabs } from "radix-ui";
+ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+@@ -80,6 +81,7 @@ export function BotPage({ shell, view, crumb }: { shell: Shell; view: Extract<Vi
+         {/* Its name swapped in place as it changes, as a session's (the model's, for one made with none: NameIn). */}
+         <NameIn id={bot.id} className="bar-title" text={`PR bot: ${bot.name}`} />
+         <span className="bot-tools"><RunBot bot={bot} onRun={() => shell.setView(botPage(bot, "runs"))} /></span>
++        <EditorButton />
+       </header>
+       <Group orientation="horizontal" className="main-split">
+         <Panel id="bot" minSize="360px" className="main-pane bot-main">
+diff --git a/apps/desktop/src/renderer/EditorButton.tsx b/apps/desktop/src/renderer/EditorButton.tsx
+new file mode 100644
+index 000000000..0e583c211
+--- /dev/null
++++ b/apps/desktop/src/renderer/EditorButton.tsx
+@@ -0,0 +1,19 @@
++import { useQuery } from "@tanstack/react-query";
++import { CodeXml } from "lucide-react";
++import { api } from "./api";
++import { Tip } from "./Tip";
++
++/** Inside a host app (Kodia), back to its editor: at a title bar's right (docs/design.md, Back to the editor). */
++export function EditorButton() {
++  const hosted = useQuery({ queryKey: ["setup"], queryFn: api.setup }).data?.hosted;
++  if (!hosted) return null;
++  return (
++    <div className="panel-toggles">
++      <Tip label="Back to the editor" side="bottom">
++        <button type="button" className="icon-button" aria-label="Back to the editor" onClick={() => void api.showEditor()}>
++          <CodeXml size={16} />
++        </button>
++      </Tip>
++    </div>
++  );
++}
+diff --git a/apps/desktop/src/renderer/Kanban.tsx b/apps/desktop/src/renderer/Kanban.tsx
+index 634f564ab..03d7d5aa1 100644
+--- a/apps/desktop/src/renderer/Kanban.tsx
++++ b/apps/desktop/src/renderer/Kanban.tsx
+@@ -1,4 +1,5 @@
+ import { useQueries } from "@tanstack/react-query";
++import { EditorButton } from "./EditorButton";
+ import clsx from "clsx";
+ import { useMemo, useState, type ReactNode } from "react";
+ import { boardGroupOf, taskStatus } from "../shared/kanban";
+@@ -204,6 +205,7 @@ function BoardHead({ project, menu, filter }: { project: Project | null; menu: M
+       <div className="board-tools">
+         {filter}
+         <MoreMenu className="icon-button board-more" entries={menu} />
++        <EditorButton />
+       </div>
+     </BoardTitle>
+   );
+diff --git a/apps/desktop/src/renderer/RemoteTask.tsx b/apps/desktop/src/renderer/RemoteTask.tsx
+index 84bdca376..fbd137dae 100644
+--- a/apps/desktop/src/renderer/RemoteTask.tsx
++++ b/apps/desktop/src/renderer/RemoteTask.tsx
+@@ -1,4 +1,5 @@
+ import { skipToken, useQuery } from "@tanstack/react-query";
++import { EditorButton } from "./EditorButton";
+ import { useEffect, useMemo, type ReactNode } from "react";
+ import { savedLog } from "../shared/messages";
+ import type { OutgoingMessage, RemoteChat, RemoteTask } from "../shared/types";
+@@ -99,6 +100,7 @@ export function RemoteTaskPage({ task, viewer, shownId, setShownId, crumb, setup
+       <header className="bar page-title">
+         {crumb}
+         <NameIn id={task.id} className="bar-title" text={task.title} />
++        <EditorButton />
+       </header>
+       <header className="bar main-header">
+         <MainTabs
+diff --git a/apps/desktop/src/renderer/Sidebar.tsx b/apps/desktop/src/renderer/Sidebar.tsx
+index 6eea93849..f84cca86d 100644
+--- a/apps/desktop/src/renderer/Sidebar.tsx
++++ b/apps/desktop/src/renderer/Sidebar.tsx
+@@ -75,8 +75,6 @@ export const Sidebar = memo(function Sidebar(props: { state: AppState; history:
+       </div>
+       <div className="sidebar-top">
+         <TeamSwitcher cloud={state.cloud} onShare={actions.openShare} />
+-        {/* + New (the user's call, Dec 17: "[[create new icon]] New session -> change to just [[+ icon]] New"). */}
+-        <Row icon={<Plus size={14} />} label="New" end={<span className="row-keys">⌘N</span>} onClick={actions.newTask} />
+       </div>
+       <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={VERTICAL} onDragEnd={onDragEnd}>
+         {/* A row's own menu wins over this one: the innermost does. */}
 diff --git a/apps/desktop/src/renderer/settings/AccountSettings.tsx b/apps/desktop/src/renderer/settings/AccountSettings.tsx
 index 8b26ce0f3..b5282b7e3 100644
 --- a/apps/desktop/src/renderer/settings/AccountSettings.tsx
@@ -783,16 +909,31 @@ index 2773fd32f..468b69c85 100644
      </Step>
    );
  }
+diff --git a/apps/desktop/src/shared/api.ts b/apps/desktop/src/shared/api.ts
+index 2c6a52e4e..0765ae919 100644
+--- a/apps/desktop/src/shared/api.ts
++++ b/apps/desktop/src/shared/api.ts
+@@ -370,6 +370,8 @@ export interface Api {
+   appVersion: () => Promise<string>;
+   /** The window has drawn what it first shows (main.tsx): show it. */
+   windowDrawn: () => Promise<void>;
++  /** Inside a host app: its editor's window, in front. */
++  showEditor: () => Promise<void>;
+   /** The app is listening for billing links, once loading and sign-in have finished. */
+   settingsReady: (ready: boolean) => Promise<void>;
+   /** Starts the worktree's shell if need be: what it shows so far, up to output chunk `seq`. */
 diff --git a/apps/desktop/src/shared/types.ts b/apps/desktop/src/shared/types.ts
-index 5bd9ad4d8..cde1f0b20 100644
+index 5bd9ad4d8..8bbf04a62 100644
 --- a/apps/desktop/src/shared/types.ts
 +++ b/apps/desktop/src/shared/types.ts
-@@ -315,6 +315,8 @@ export interface GitHubAccount {
+@@ -315,6 +315,10 @@ export interface GitHubAccount {
  export interface SetupState {
    /** The Void account signed in: its email (null if it has none); null, signed out. */
    email: string | null;
 +  /** No account at all, the app showing all the same (inside a host app, where it's optional). */
 +  signedOut?: true;
++  /** Inside a host app, which has an editor to go back to. */
++  hosted?: true;
    /** Step 3, AI connections, is done on this computer (where the app has it: plugins/ConnectStep.tsx). */
    connectionsDone: boolean;
    /** It shows, rather than the app: signed out, or not gone through on this computer yet. */
